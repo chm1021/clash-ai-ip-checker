@@ -1,0 +1,1173 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Clash Verge AI 节点 IP 纯净度检测看板</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --bg-soft: #11182c;
+      --card: #151e35;
+      --card-hover: #1a2540;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #6366f1;
+      --green: #22c55e;
+      --green-bg: rgba(34, 197, 94, 0.14);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.14);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.15);
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #172554 0%, var(--bg) 45%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.55;
+    }
+
+    .container {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 24px 20px 60px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand p {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .status-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+    .dot.err { background: var(--red); box-shadow: 0 0 8px var(--red); }
+
+    .toolbar {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      margin-bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .toolbar-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      justify-content: space-between;
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 9px 16px;
+      transition: all 0.16s ease;
+      font-family: inherit;
+    }
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(56, 189, 248, 0.25);
+    }
+    .btn-primary:hover:not(:disabled) {
+      transform: translateY(-1px);
+      filter: brightness(1.07);
+    }
+
+    .btn-secondary {
+      background: var(--bg-soft);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--card-hover);
+      border-color: rgba(148, 163, 184, 0.35);
+    }
+
+    .toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+    .toggle input { accent-color: var(--accent); cursor: pointer; }
+
+    .trial-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .trial-bar label {
+      font-size: 13px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    input[type="text"], select {
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 13px;
+      outline: none;
+      font-family: inherit;
+    }
+    input[type="text"]:focus, select:focus {
+      border-color: var(--accent);
+    }
+    #nodeFilter { width: 170px; }
+    #nodeSelect { flex: 1; min-width: 240px; max-width: 520px; }
+
+    .banner {
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      font-size: 13px;
+      display: none;
+    }
+    .banner.show { display: block; }
+    .banner.warn {
+      background: var(--amber-bg);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fde68a;
+    }
+    .banner.error {
+      background: var(--red-bg);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fecaca;
+    }
+    .banner ul { margin: 4px 0 0; padding-left: 18px; }
+
+    .section-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin: 22px 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card.level-low { border-top: 3px solid var(--green); }
+    .card.level-medium { border-top: 3px solid var(--amber); }
+    .card.level-high { border-top: 3px solid var(--red); }
+
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .group-name {
+      font-size: 17px;
+      font-weight: 700;
+      margin: 0;
+    }
+    .group-role {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .badge.low { background: var(--green-bg); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.35); }
+    .badge.medium { background: var(--amber-bg); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .badge.high { background: var(--red-bg); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .badge.neutral { background: var(--bg-soft); color: var(--muted); border: 1px solid var(--border); }
+
+    .chain {
+      font-size: 12.5px;
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 11px;
+      color: #cbd5e1;
+      word-break: break-all;
+    }
+
+    .ip-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .ip-main {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 17px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .ip-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .copy-btn {
+      padding: 5px 10px;
+      font-size: 12px;
+      background: var(--bg-soft);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .metric {
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+    .metric-label {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .metric-val {
+      font-size: 14px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+    .metric-val.good { color: #86efac; }
+    .metric-val.warn { color: #fcd34d; }
+    .metric-val.bad { color: #fca5a5; }
+
+    .probes {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .probe-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+    }
+    .probe-name { font-weight: 600; white-space: nowrap; }
+    .probe-detail { color: var(--muted); text-align: right; font-size: 12px; }
+    .probe-ok { color: #86efac; }
+    .probe-warn { color: #fcd34d; }
+    .probe-bad { color: #fca5a5; }
+
+    .notes {
+      font-size: 12.5px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .note-warn { color: #fde68a; }
+    .note-ok { color: #bbf7d0; }
+
+    details {
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 12px;
+    }
+    summary {
+      cursor: pointer;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .source-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+      font-size: 12px;
+    }
+    .source-table th, .source-table td {
+      text-align: left;
+      padding: 5px 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    .source-table th { color: var(--muted); font-weight: 600; }
+
+    .card-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .card-foot a {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .card-foot a:hover { text-decoration: underline; }
+
+    .guide {
+      margin-top: 28px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+    }
+    .guide h2 {
+      margin: 0 0 10px;
+      font-size: 15px;
+    }
+    .guide-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .guide-box {
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 12px;
+    }
+    .guide-box strong {
+      display: block;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+
+    .spinner {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      vertical-align: -2px;
+      margin-right: 6px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .empty-state {
+      text-align: center;
+      padding: 36px 20px;
+      background: var(--card);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .route-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      margin-bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .route-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .route-head h2 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .route-head span {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .route-form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    #routeInput {
+      flex: 1;
+      min-width: 240px;
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .chip {
+      padding: 3px 9px;
+      font-size: 12px;
+      border-radius: 999px;
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      cursor: pointer;
+      font-weight: 500;
+    }
+    .chip:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .route-result {
+      display: none;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      gap: 10px;
+      flex-direction: column;
+    }
+    .route-result.show { display: flex; }
+    .route-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .route-dest {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .route-group-tag {
+      padding: 3px 10px;
+      border-radius: 8px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: #7dd3fc;
+      font-size: 13.5px;
+    }
+    .route-group-tag.direct {
+      background: var(--green-bg);
+      border-color: rgba(34, 197, 94, 0.4);
+      color: #86efac;
+    }
+    .route-group-tag.reject {
+      background: var(--red-bg);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+    }
+    .route-meta {
+      font-size: 12.5px;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .route-meta code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: #cbd5e1;
+      background: var(--bg-soft);
+      padding: 1px 6px;
+      border-radius: 5px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>Clash Verge AI 节点 IP 纯净度检测</h1>
+        <p>自动读取 Ai+ / Google / 手动选择 当前节点，实测真实出口 IP、多源纯净度与 AI 平台风控状态</p>
+      </div>
+      <div class="status-bar" id="statusBar">
+        <span class="pill"><span class="dot"></span> 正在连接 Clash Verge...</span>
+      </div>
+    </header>
+
+    <section class="toolbar">
+      <div class="toolbar-row">
+        <div class="btn-group">
+          <button class="btn-primary" id="btnScan">一键检测当前分组</button>
+          <button class="btn-secondary" id="btnRefreshStatus">刷新分组状态</button>
+          <button class="btn-secondary" id="btnClearCache">清空本地缓存</button>
+        </div>
+        <div class="btn-group">
+          <label class="toggle" title="关闭后仅使用 IPPure + ip-api.com，不消耗 ipok.io 每日额度">
+            <input type="checkbox" id="chkUseIpok" checked />
+            <span>同时查询 ipok.io</span>
+          </label>
+          <label class="toggle" title="默认 30 分钟内相同 IP 复用本地缓存，勾选则强制重新查询">
+            <input type="checkbox" id="chkForceRefresh" />
+            <span>忽略缓存强制刷新</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="trial-bar">
+        <label for="nodeSelect">单节点试测（不改现有分组）：</label>
+        <input type="text" id="nodeFilter" placeholder="搜索节点，如 日本 / 美国" />
+        <select id="nodeSelect"><option value="">加载节点列表中...</option></select>
+        <button class="btn-secondary" id="btnTestNode">试测该节点</button>
+      </div>
+    </section>
+
+    <section class="route-card">
+      <div class="route-head">
+        <h2>网站分流查询</h2>
+        <span>按 Clash Verge 实时规则与全部规则集从上到下精确匹配</span>
+      </div>
+      <div class="route-form">
+        <input type="text" id="routeInput" placeholder="输入网址、域名或 IP，例如 gemini.google.com、https://chatgpt.com、ipok.io、bilibili.com" />
+        <button class="btn-primary" id="btnRouteLookup">查询路由</button>
+      </div>
+      <div class="chips">
+        <span style="font-size:12px;color:var(--muted);">常用快捷查：</span>
+        <button type="button" class="chip" data-route="gemini.google.com">gemini.google.com</button>
+        <button type="button" class="chip" data-route="antigravity.google">antigravity.google</button>
+        <button type="button" class="chip" data-route="chatgpt.com">chatgpt.com</button>
+        <button type="button" class="chip" data-route="claude.ai">claude.ai</button>
+        <button type="button" class="chip" data-route="youtube.com">youtube.com</button>
+        <button type="button" class="chip" data-route="ipok.io">ipok.io</button>
+        <button type="button" class="chip" data-route="github.com">github.com</button>
+        <button type="button" class="chip" data-route="www.bilibili.com">bilibili.com</button>
+      </div>
+      <div id="routeResult" class="route-result"></div>
+    </section>
+
+    <div id="errorBanner" class="banner error"></div>
+    <div id="warnBanner" class="banner warn"></div>
+
+    <div id="trialSection" style="display:none;">
+      <div class="section-title">
+        <span>单节点试测结果</span>
+        <span id="trialMeta" style="font-weight:400;text-transform:none;"></span>
+      </div>
+      <div class="grid" id="trialGrid"></div>
+    </div>
+
+    <div class="section-title">
+      <span>当前分流分组检测结果</span>
+      <span id="scanMeta" style="font-weight:400;text-transform:none;"></span>
+    </div>
+    <div class="grid" id="resultsGrid">
+      <div class="empty-state">点击上方「一键检测当前分组」开始检测 Ai+、Google、手动选择 各自的实际出口 IP 与纯净度。</div>
+    </div>
+
+    <section class="guide">
+      <h2>AI 场景 IP 风险 5 维度速查</h2>
+      <div class="guide-grid">
+        <div class="guide-box">
+          <strong>1. 地区合规（红线）</strong>
+          避开香港、中国大陆、俄罗斯等 AI 限制地区；优先日本、美国、台湾、新加坡、英国等支持地区，并确认多库归属地一致。
+        </div>
+        <div class="guide-box">
+          <strong>2. 家宽 / ISP vs 机房</strong>
+          住宅/原生 ISP 对 ChatGPT 与 Claude 最友好；机房（Hosting）IP 虽可用但更容易触发验证或 ChatGPT 隐性降智。
+        </div>
+        <div class="guide-box">
+          <strong>3. 风险分 &amp; 黑名单</strong>
+          综合风险分 &lt; 30 较干净，30–60 谨慎使用，&gt; 60 不建议主力账号使用；同时确认未命中 VPN/Proxy/Tor/Abuser 标记。
+        </div>
+        <div class="guide-box">
+          <strong>4. 实战握手 &amp; 防送中</strong>
+          看 OpenAI API 是否返回 401（放行）、Claude 是否 403、Google 是否触发 /sorry 验证或被“送中”、以及 IPv6 是否跨区泄漏。
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const state = {
+      status: null,
+      allNodes: [],
+      scanning: false,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function esc(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showError(msg) {
+      const el = $('errorBanner');
+      if (!msg) { el.classList.remove('show'); el.textContent = ''; return; }
+      el.textContent = '错误：' + msg;
+      el.classList.add('show');
+    }
+
+    function showWarnings(list) {
+      const el = $('warnBanner');
+      if (!list || !list.length) { el.classList.remove('show'); el.innerHTML = ''; return; }
+      el.innerHTML = '<strong>分流一致性提示：</strong><ul>' + list.map((w) => `<li>${esc(w)}</li>`).join('') + '</ul>';
+      el.classList.add('show');
+    }
+
+    function renderStatusBar(data) {
+      const bar = $('statusBar');
+      if (!data || !data.ok) {
+        bar.innerHTML = `<span class="pill"><span class="dot err"></span> 未连接到 Clash Verge</span>`;
+        return;
+      }
+      const modeLabel = { rule: '规则模式', global: '全局模式', direct: '直连模式' }[data.mode] || data.mode;
+      const quota = data.cache?.ipokQuota?.arbitraryLookup;
+      const quotaText = quota
+        ? `ipok.io 剩余 ${quota.remaining}/${quota.limit}`
+        : `缓存 ${data.cache?.validCount || 0} 条 (${data.cache?.ttlMinutes || 30}m)`;
+
+      bar.innerHTML = `
+        <span class="pill"><span class="dot"></span> Clash Verge 已连接</span>
+        <span class="pill">模式: ${esc(modeLabel)}</span>
+        <span class="pill">代理端口: ${esc(data.mixedPort)}</span>
+        <span class="pill">兜底组: ${esc(data.matchGroup || '无')}</span>
+        <span class="pill" title="已开启 30 分钟本地缓存防限流">${esc(quotaText)}</span>
+      `;
+    }
+
+    function renderNodeOptions(filterText = '') {
+      const sel = $('nodeSelect');
+      const kw = filterText.trim().toLowerCase();
+      const filtered = kw
+        ? state.allNodes.filter((n) => n.toLowerCase().includes(kw))
+        : state.allNodes;
+
+      if (!filtered.length) {
+        sel.innerHTML = `<option value="">未找到匹配节点</option>`;
+        return;
+      }
+      const prev = sel.value;
+      sel.innerHTML = filtered.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+      if (filtered.includes(prev)) sel.value = prev;
+    }
+
+    function renderStatusPreviewCards(groups) {
+      const grid = $('resultsGrid');
+      if (!groups || !groups.length) return;
+      grid.innerHTML = groups.map((g) => `
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="group-name">${esc(g.name)}</h3>
+              <div class="group-role">${esc(g.role)}</div>
+            </div>
+            <span class="badge neutral">待检测</span>
+          </div>
+          <div class="chain">链路：${g.chain.map(esc).join(' → ')}</div>
+          <div style="font-size:12.5px;color:var(--muted);">点击「一键检测当前分组」获取该分组真实出口 IP、纯净度评分和 AI 连通状态。</div>
+        </article>
+      `).join('');
+    }
+
+    function scoreClass(n) {
+      if (n === null || n === undefined) return '';
+      if (n < 30) return 'good';
+      if (n < 60) return 'warn';
+      return 'bad';
+    }
+
+    function formatIpType(item) {
+      const ipok = item.purity?.ipok?.ok ? item.purity.ipok.data : null;
+      const ipApi = item.purity?.ipApi?.ok ? item.purity.ipApi.data : null;
+      const ippure = item.egress?.ippure || null;
+
+      if (ipok?.ipType === 'residential') {
+        return ipok.usageType === 'dual_isp' ? '家宽 / 双属性ISP' : '住宅家宽';
+      }
+      if (ipok?.ipType === 'hosting' || ipApi?.hosting) return '机房 Hosting';
+      if (ippure?.isResidential === true) return '住宅家宽';
+      if (ippure?.isResidential === false) return '机房/非住宅';
+      return ipok?.ipType || '未知';
+    }
+
+    function formatNative(item) {
+      const ipok = item.purity?.ipok?.ok ? item.purity.ipok.data : null;
+      const ippure = item.egress?.ippure || null;
+      if (ipok?.nativeType === 'native' || ippure?.isBroadcast === false) return { text: '原生 IP', cls: 'good' };
+      if (ipok?.nativeType === 'broadcast' || ippure?.isBroadcast === true) return { text: '广播 IP', cls: 'warn' };
+      return { text: '未知', cls: '' };
+    }
+
+    function renderCard(item) {
+      const a = item.assessment || { level: 'high', label: '未知', score: 0, reasons: [], positives: [] };
+      const ipokWrap = item.purity?.ipok;
+      const ipok = ipokWrap?.ok ? ipokWrap.data : null;
+      const ipApi = item.purity?.ipApi?.ok ? item.purity.ipApi.data : null;
+      const ippure = item.egress?.ippure || null;
+
+      const ip = item.egress?.ipv4 || '获取失败';
+      const country = ipok?.geo?.country || ippure?.country || ipApi?.country || '未知';
+      const cc = ipok?.geo?.countryCode || ippure?.countryCode || ipApi?.countryCode || '';
+      const city = ipok?.geo?.city || ippure?.city || ipApi?.city || '';
+      const asn = ipok?.geo?.asn || ippure?.asn || (ipApi?.as ? ipApi.as.split(' ')[0] : '');
+      const isp = ipok?.geo?.isp || ippure?.asOrganization || ipApi?.isp || '未知运营商';
+
+      const ipTypeText = formatIpType(item);
+      const ipTypeCls = ipTypeText.includes('机房') ? 'warn' : ipTypeText.includes('家宽') || ipTypeText.includes('住宅') ? 'good' : '';
+      const nativeInfo = formatNative(item);
+
+      const ipokScore = ipok ? ipok.risk : null;
+      const ippureScore = ippure ? ippure.fraudScore : null;
+      const sharedText = ipok?.sharedUsers?.range ? `${ipok.sharedUsers.range} 人` : '—';
+      const blListed = ipok?.blocklist?.listed?.length ?? null;
+      const blText = blListed === null ? '—' : blListed === 0 ? `干净 (0/${ipok.blocklist.total})` : `命中 ${blListed} 个`;
+      const blCls = blListed === 0 ? 'good' : blListed > 0 ? 'bad' : '';
+
+      const ipv6Html = item.egress?.ipv6
+        ? `<div class="ip-sub">IPv6: ${esc(item.egress.ipv6)} ${item.ipv6Geo?.countryCode ? `(${esc(item.ipv6Geo.countryCode)})` : ''}</div>`
+        : `<div class="ip-sub">IPv6: 无（仅 IPv4 出口）</div>`;
+
+      const probesHtml = (item.probes && item.probes.length)
+        ? `<div class="probes">
+            ${item.probes.map((p) => {
+              const cls = p.ok ? 'probe-ok' : (p.blocked || p.songZhong ? 'probe-bad' : p.cfClientChallenge ? '' : 'probe-warn');
+              const icon = p.ok ? '✓' : (p.blocked || p.songZhong ? '✗' : p.cfClientChallenge ? 'ℹ' : '!');
+              return `
+                <div class="probe-item">
+                  <span class="probe-name ${cls}">${icon} ${esc(p.name)}</span>
+                  <span class="probe-detail">${esc(p.detail || '')}${p.elapsedMs ? ` · ${p.elapsedMs}ms` : ''}</span>
+                </div>
+              `;
+            }).join('')}
+          </div>`
+        : '';
+
+      const notesHtml = `
+        <div class="notes">
+          ${a.reasons.map((r) => `<div class="note-warn">⚠ ${esc(r)}</div>`).join('')}
+          ${a.positives.slice(0, 4).map((p) => `<div class="note-ok">✓ ${esc(p)}</div>`).join('')}
+          ${ipokWrap && !ipokWrap.ok && !ipokWrap.skipped ? `<div class="note-warn">ℹ ipok.io 降级提示: ${esc(ipokWrap.error)}</div>` : ''}
+        </div>
+      `;
+
+      let sourcesHtml = '';
+      if (ipok?.sources?.length) {
+        const rows = ipok.sources.map((s) => {
+          const flagged = Object.entries(s.flags || {})
+            .filter(([, v]) => v === true)
+            .map(([k]) => k);
+          return `
+            <tr>
+              <td>${esc(s.source)}${s.stale ? ' (缓存)' : ''}</td>
+              <td>${s.risk !== null && s.risk !== undefined ? esc(s.risk) : '—'}</td>
+              <td>${flagged.length ? esc(flagged.join(', ')) : '无异常'}</td>
+            </tr>
+          `;
+        }).join('');
+        sourcesHtml = `
+          <details>
+            <summary>查看 ipok.io 多引擎检测明细 (${ipok.sources.length} 源)</summary>
+            <table class="source-table">
+              <thead><tr><th>数据源</th><th>风险分</th><th>命中标记</th></tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </details>
+        `;
+      }
+
+      const cacheBadge = item.purity?.fromCache
+        ? `本地缓存 (${item.purity.cacheAgeMinutes} 分钟前)`
+        : '实时查询';
+
+      const ipokLink = item.egress?.ipv4
+        ? `<a href="https://ipok.io/?ip=${encodeURIComponent(item.egress.ipv4)}" target="_blank" rel="noopener">在 ipok.io 查看完整报告 ↗</a>`
+        : '';
+
+      return `
+        <article class="card level-${esc(a.level)}">
+          <div class="card-head">
+            <div>
+              <h3 class="group-name">${esc(item.group)}</h3>
+              <div class="group-role">${esc(item.role)}</div>
+            </div>
+            <span class="badge ${esc(a.level)}">${esc(a.label)} (${esc(a.score)}分)</span>
+          </div>
+
+          <div class="chain">链路：${(item.chain || []).map(esc).join(' → ')}</div>
+
+          <div class="ip-box">
+            <div>
+              <div class="ip-main">${esc(ip)}</div>
+              <div class="ip-sub">${esc(country)}${cc ? ` (${esc(cc)})` : ''}${city ? ` · ${esc(city)}` : ''} · ${esc(asn)}</div>
+              <div class="ip-sub">${esc(isp)}</div>
+              ${ipv6Html}
+            </div>
+            ${item.egress?.ipv4 ? `<button class="copy-btn" data-copy="${esc(item.egress.ipv4)}">复制 IP</button>` : ''}
+          </div>
+
+          <div class="metrics">
+            <div class="metric">
+              <div class="metric-label">IP 类型</div>
+              <div class="metric-val ${ipTypeCls}">${esc(ipTypeText)}</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">原生 / 广播</div>
+              <div class="metric-val ${nativeInfo.cls}">${esc(nativeInfo.text)}</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">IPPure 欺诈分</div>
+              <div class="metric-val ${scoreClass(ippureScore)}">${ippureScore !== null ? `${ippureScore} / 100` : '—'}</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">ipok.io 风险分</div>
+              <div class="metric-val ${scoreClass(ipokScore)}">${ipokScore !== null ? `${ipokScore} / 100` : '—'}</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">黑名单库</div>
+              <div class="metric-val ${blCls}">${esc(blText)}</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">估算共享人数</div>
+              <div class="metric-val">${esc(sharedText)}</div>
+            </div>
+          </div>
+
+          ${probesHtml}
+          ${notesHtml}
+          ${sourcesHtml}
+
+          <div class="card-foot">
+            <span>${esc(cacheBadge)}</span>
+            ${ipokLink}
+          </div>
+        </article>
+      `;
+    }
+
+    async function loadStatus(renderPreview = false) {
+      showError('');
+      try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || '无法读取状态');
+        state.status = data;
+        state.allNodes = data.allLeafNodes || [];
+        renderStatusBar(data);
+        renderNodeOptions($('nodeFilter').value);
+        if (renderPreview) renderStatusPreviewCards(data.groups);
+      } catch (err) {
+        renderStatusBar(null);
+        showError(err.message);
+      }
+    }
+
+    function setBusy(busy, btnId, label) {
+      state.scanning = busy;
+      $('btnScan').disabled = busy;
+      $('btnTestNode').disabled = busy;
+      $('btnRefreshStatus').disabled = busy;
+      if (btnId) {
+        $(btnId).innerHTML = busy ? `<span class="spinner"></span>${label}` : label;
+      }
+    }
+
+    async function runGroupScan() {
+      if (state.scanning) return;
+      showError('');
+      showWarnings([]);
+      setBusy(true, 'btnScan', '正在检测中...');
+      try {
+        const res = await fetch('/api/scan-groups', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            useIpok: $('chkUseIpok').checked,
+            forceRefresh: $('chkForceRefresh').checked,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || '检测失败');
+
+        $('resultsGrid').innerHTML = data.results.map(renderCard).join('');
+        $('scanMeta').textContent = `耗时 ${(data.elapsedMs / 1000).toFixed(1)}s · ${new Date(data.scannedAt).toLocaleTimeString()}`;
+        showWarnings(data.crossWarnings);
+        if (state.status) {
+          state.status.cache = data.cache;
+          state.status.mode = data.mode;
+          renderStatusBar(state.status);
+        }
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        setBusy(false, 'btnScan', '一键检测当前分组');
+      }
+    }
+
+    async function runSingleNodeTest() {
+      if (state.scanning) return;
+      const nodeName = $('nodeSelect').value;
+      if (!nodeName) {
+        showError('请先选择一个要试测的节点');
+        return;
+      }
+      showError('');
+      setBusy(true, 'btnTestNode', '试测中...');
+      try {
+        const res = await fetch('/api/test-node', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            nodeName,
+            useIpok: $('chkUseIpok').checked,
+            forceRefresh: $('chkForceRefresh').checked,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || '节点试测失败');
+
+        $('trialSection').style.display = 'block';
+        $('trialGrid').innerHTML = renderCard(data.result);
+        $('trialMeta').textContent = `耗时 ${(data.elapsedMs / 1000).toFixed(1)}s · 兜底组已自动还原`;
+        if (state.status) {
+          state.status.cache = data.cache;
+          renderStatusBar(state.status);
+        }
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        setBusy(false, 'btnTestNode', '试测该节点');
+      }
+    }
+
+    function renderRouteResult(data) {
+      const box = $('routeResult');
+      const eff = data.effective || data.winner;
+      const win = data.winner;
+      if (!eff) {
+        box.innerHTML = '<div style="color:var(--muted);">未匹配到任何规则。</div>';
+        box.classList.add('show');
+        return;
+      }
+
+      const tagCls = eff.isDirect ? 'direct' : eff.isReject ? 'reject' : '';
+      const destLabel = eff.isDirect
+        ? 'DIRECT（直连 · 不走代理）'
+        : eff.isReject
+          ? 'REJECT（已拦截）'
+          : eff.targetGroup;
+
+      const chainText = (eff.chain || []).map(esc).join(' → ');
+      const canTrial = !eff.isDirect && !eff.isReject && eff.leafName && state.allNodes.includes(eff.leafName);
+
+      const shadowedHtml = (data.shadowed && data.shadowed.length)
+        ? `<details>
+            <summary>后方还有 ${data.shadowed.length} 条规则也匹配（因排在后面未生效）</summary>
+            <table class="source-table">
+              <thead><tr><th>规则序号</th><th>目标分组</th><th>匹配规则</th></tr></thead>
+              <tbody>
+                ${data.shadowed.map((s) => `
+                  <tr>
+                    <td>#${esc(s.ruleIndex)}</td>
+                    <td>${esc(s.targetGroup)}</td>
+                    <td>${esc(s.matchedDetail)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </details>`
+        : '';
+
+      box.innerHTML = `
+        <div class="route-top">
+          <div class="route-dest">
+            <span>${esc(data.host)}</span>
+            <span style="color:var(--muted);">→</span>
+            <span class="route-group-tag ${tagCls}">${esc(destLabel)}</span>
+          </div>
+          ${canTrial ? `<button class="copy-btn" data-trial-node="${esc(eff.leafName)}">试测该出口节点纯净度</button>` : ''}
+        </div>
+        ${data.modeNote ? `<div class="note-warn" style="font-size:12.5px;">⚠ ${esc(data.modeNote)}</div>` : ''}
+        <div class="chain">实际出口链路：${chainText}</div>
+        <div class="route-meta">
+          ${win ? `<div>命中规则：第 <strong>#${esc(win.ruleIndex)}</strong> / ${esc(win.totalRules)} 条 · <code>${esc(win.matchedDetail)}</code> → <strong>${esc(win.targetGroup)}</strong></div>` : ''}
+          ${data.resolvedIp && !data.isIp ? `<div>Clash DNS 解析 IPv4：<code>${esc(data.resolvedIp)}</code></div>` : ''}
+        </div>
+        ${shadowedHtml}
+      `;
+      box.classList.add('show');
+    }
+
+    async function runRouteLookup(queryOverride) {
+      const q = (queryOverride !== undefined ? queryOverride : $('routeInput').value).trim();
+      if (!q) {
+        showError('请输入要查询的网址、域名或 IP');
+        return;
+      }
+      if (queryOverride !== undefined) $('routeInput').value = q;
+      showError('');
+      $('btnRouteLookup').disabled = true;
+      $('btnRouteLookup').innerHTML = '<span class="spinner"></span>查询中...';
+      try {
+        const res = await fetch('/api/route-lookup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: q }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || '路由查询失败');
+        renderRouteResult(data);
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        $('btnRouteLookup').disabled = false;
+        $('btnRouteLookup').textContent = '查询路由';
+      }
+    }
+
+    document.addEventListener('click', (e) => {
+      const copyBtn = e.target.closest('[data-copy]');
+      if (copyBtn) {
+        const ip = copyBtn.getAttribute('data-copy');
+        navigator.clipboard?.writeText(ip);
+        const old = copyBtn.textContent;
+        copyBtn.textContent = '已复制';
+        setTimeout(() => { copyBtn.textContent = old; }, 1200);
+        return;
+      }
+      const routeChip = e.target.closest('[data-route]');
+      if (routeChip) {
+        runRouteLookup(routeChip.getAttribute('data-route'));
+        return;
+      }
+      const trialBtn = e.target.closest('[data-trial-node]');
+      if (trialBtn) {
+        const nodeName = trialBtn.getAttribute('data-trial-node');
+        $('nodeFilter').value = '';
+        renderNodeOptions('');
+        $('nodeSelect').value = nodeName;
+        runSingleNodeTest();
+      }
+    });
+
+    $('btnRouteLookup').addEventListener('click', () => runRouteLookup());
+    $('routeInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') runRouteLookup();
+    });
+    $('btnScan').addEventListener('click', runGroupScan);
+    $('btnTestNode').addEventListener('click', runSingleNodeTest);
+    $('btnRefreshStatus').addEventListener('click', () => loadStatus(true));
+    $('btnClearCache').addEventListener('click', async () => {
+      await fetch('/api/clear-cache', { method: 'POST' });
+      await loadStatus(false);
+    });
+    $('nodeFilter').addEventListener('input', (e) => renderNodeOptions(e.target.value));
+
+    loadStatus(true);
+  </script>
+</body>
+</html>

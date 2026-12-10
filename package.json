@@ -1,0 +1,14 @@
+{
+  "name": "clash-ai-ip-checker",
+  "version": "1.0.0",
+  "description": "Zero-dependency local web dashboard for Clash Verge (Mihomo): inspect Ai+/Google/main group exit IPs, multi-source IP purity, live AI availability probes, and exact website route lookup.",
+  "type": "module",
+  "private": false,
+  "scripts": {
+    "start": "node server.mjs --open",
+    "serve": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
