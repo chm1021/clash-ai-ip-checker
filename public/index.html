@@ -582,6 +582,154 @@
       padding: 1px 6px;
       border-radius: 5px;
     }
+
+    .rank-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      margin-bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .rank-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .rank-controls label {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .rank-field {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    #rankFilter { width: 150px; }
+    #rankGroupSelect { min-width: 170px; max-width: 240px; }
+    #rankTargetGroup { min-width: 150px; max-width: 220px; }
+    .progress-wrap {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .progress-wrap.show { display: flex; }
+    .progress-text {
+      font-size: 12.5px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: var(--bg-soft);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--green));
+      transition: width 0.25s ease;
+    }
+    .rank-table-wrap {
+      overflow-x: auto;
+      display: none;
+    }
+    .rank-table-wrap.show { display: block; }
+    .rank-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    .rank-table th, .rank-table td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    .rank-table th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 12px;
+      white-space: nowrap;
+      background: rgba(15, 23, 42, 0.5);
+    }
+    .rank-table tr:hover td {
+      background: rgba(56, 189, 248, 0.05);
+    }
+    .rank-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 26px;
+      height: 24px;
+      padding: 0 6px;
+      border-radius: 7px;
+      font-weight: 700;
+      font-size: 12px;
+      background: var(--bg-soft);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .rank-num.r1 { background: rgba(250, 204, 21, 0.18); color: #fde047; border-color: rgba(250, 204, 21, 0.45); }
+    .rank-num.r2 { background: rgba(203, 213, 225, 0.16); color: #e2e8f0; border-color: rgba(203, 213, 225, 0.4); }
+    .rank-num.r3 { background: rgba(251, 146, 60, 0.18); color: #fdba74; border-color: rgba(251, 146, 60, 0.4); }
+    .rank-ip {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-weight: 700;
+      color: #f8fafc;
+      cursor: pointer;
+    }
+    .rank-ip:hover { color: var(--accent); text-decoration: underline; }
+    .rank-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .rank-actions {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      white-space: nowrap;
+    }
+    .btn-xs {
+      padding: 4px 9px;
+      font-size: 12px;
+      border-radius: 7px;
+    }
+    .btn-danger {
+      background: var(--red-bg);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+    }
+    .btn-danger:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.28);
+    }
+    .toast {
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 10px;
+      padding: 10px 15px;
+      font-size: 13px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 999;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
   </style>
 </head>
 <body>
@@ -646,6 +794,72 @@
       <div id="routeResult" class="route-result"></div>
     </section>
 
+    <section class="rank-card">
+      <div class="route-head">
+        <h2>分组节点一键优选排序</h2>
+        <span>逐个检测节点出口 IP 并实时按 AI 风险分从低到高排序（支持一键切入目标分组）</span>
+      </div>
+      <div class="rank-controls">
+        <div class="rank-field">
+          <label for="rankGroupSelect">待测分组：</label>
+          <select id="rankGroupSelect"><option value="">加载中...</option></select>
+        </div>
+        <div class="rank-field">
+          <label for="rankFilter">筛选：</label>
+          <input type="text" id="rankFilter" placeholder="如 日本 / 美国 / 家宽" />
+          <span id="rankMatchCount" style="font-size:12px;color:var(--muted);"></span>
+        </div>
+        <div class="rank-field">
+          <label for="rankLimit">数量：</label>
+          <select id="rankLimit">
+            <option value="8">前 8 个</option>
+            <option value="15" selected>前 15 个</option>
+            <option value="25">前 25 个</option>
+            <option value="0">全部</option>
+          </select>
+        </div>
+        <div class="rank-field">
+          <label for="rankMode">模式：</label>
+          <select id="rankMode">
+            <option value="full" selected>单 IP 完整评分（ipok 10源 + IPPure）</option>
+            <option value="fast">快速估算（ipok 批量 + IPPure）</option>
+          </select>
+        </div>
+        <div class="rank-field">
+          <label for="rankTargetGroup">选用切入：</label>
+          <select id="rankTargetGroup"><option value="">加载中...</option></select>
+        </div>
+        <button class="btn-primary" id="btnRankGroup">一键优选排序</button>
+        <button class="btn-danger" id="btnStopRank" style="display:none;">停止</button>
+      </div>
+
+      <div id="rankProgress" class="progress-wrap">
+        <div class="progress-text">
+          <span id="rankProgressText">准备中...</span>
+          <span id="rankProgressPct">0%</span>
+        </div>
+        <div class="progress-track"><div id="rankProgressBar" class="progress-bar"></div></div>
+      </div>
+
+      <div id="rankTableWrap" class="rank-table-wrap">
+        <table class="rank-table">
+          <thead>
+            <tr>
+              <th>排名</th>
+              <th>节点</th>
+              <th>出口 IP / 地区 / 运营商</th>
+              <th>类型 / 原生</th>
+              <th>综合评分</th>
+              <th>分项明细</th>
+              <th>延迟</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="rankTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
     <div id="errorBanner" class="banner error"></div>
     <div id="warnBanner" class="banner warn"></div>
 
@@ -692,10 +906,27 @@
     const state = {
       status: null,
       allNodes: [],
+      groupCatalog: [],
       scanning: false,
+      rankSource: null,
+      rankRows: [],
     };
 
     const $ = (id) => document.getElementById(id);
+
+    function showToast(msg) {
+      let el = $('toast');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'toast';
+        el.className = 'toast';
+        document.body.appendChild(el);
+      }
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove('show'), 2200);
+    }
 
     function esc(str) {
       return String(str ?? '')
@@ -957,8 +1188,10 @@
         if (!res.ok || !data.ok) throw new Error(data.error || '无法读取状态');
         state.status = data;
         state.allNodes = data.allLeafNodes || [];
+        state.groupCatalog = data.groupCatalog || [];
         renderStatusBar(data);
         renderNodeOptions($('nodeFilter').value);
+        renderRankGroupOptions();
         if (renderPreview) renderStatusPreviewCards(data.groups);
       } catch (err) {
         renderStatusBar(null);
@@ -1129,14 +1362,309 @@
       }
     }
 
+    function renderRankGroupOptions() {
+      const cat = state.groupCatalog || [];
+      const groupSel = $('rankGroupSelect');
+      const targetSel = $('rankTargetGroup');
+      if (!cat.length) {
+        groupSel.innerHTML = '<option value="">无可用分组</option>';
+        targetSel.innerHTML = '<option value="">无可用分组</option>';
+        return;
+      }
+
+      const prevGroup = groupSel.value;
+      const prevTarget = targetSel.value;
+
+      groupSel.innerHTML = cat.map((g) => (
+        `<option value="${esc(g.name)}">${esc(g.name)} (${g.leafNodes.length}节点${g.selectable ? '' : '·自动组'})</option>`
+      )).join('');
+
+      if (prevGroup && cat.some((g) => g.name === prevGroup)) {
+        groupSel.value = prevGroup;
+      } else {
+        const preferred = cat.find((g) => /🇯🇵|日本|🤖|Ai\+|^Google$/i.test(g.name)) || cat[0];
+        if (preferred) groupSel.value = preferred.name;
+      }
+
+      const selectables = cat.filter((g) => g.selectable);
+      targetSel.innerHTML = selectables.map((g) => (
+        `<option value="${esc(g.name)}">${esc(g.name)}</option>`
+      )).join('');
+
+      if (prevTarget && selectables.some((g) => g.name === prevTarget)) {
+        targetSel.value = prevTarget;
+      } else {
+        syncRankTargetGroup();
+      }
+      updateRankMatchCount();
+    }
+
+    function syncRankTargetGroup() {
+      const gName = $('rankGroupSelect').value;
+      const selectables = (state.groupCatalog || []).filter((g) => g.selectable);
+      if (selectables.some((g) => g.name === gName)) {
+        $('rankTargetGroup').value = gName;
+      } else {
+        const aiTarget = selectables.find((g) => /🤖|Ai\+|^Google$/i.test(g.name)) || selectables[0];
+        if (aiTarget) $('rankTargetGroup').value = aiTarget.name;
+      }
+    }
+
+    function updateRankMatchCount() {
+      const gName = $('rankGroupSelect').value;
+      const kw = ($('rankFilter').value || '').trim().toLowerCase();
+      const entry = (state.groupCatalog || []).find((g) => g.name === gName);
+      if (!entry) {
+        $('rankMatchCount').textContent = '';
+        return;
+      }
+      const matched = kw
+        ? entry.leafNodes.filter((n) => n.toLowerCase().includes(kw)).length
+        : entry.leafNodes.length;
+      $('rankMatchCount').textContent = `匹配 ${matched} 个`;
+    }
+
+    function sortRankRowsClient(rows) {
+      const typeRank = (t) => (t === 'residential' ? 0 : t === 'business' ? 1 : t === 'hosting' ? 2 : 3);
+      return [...rows].sort((a, b) => {
+        if (a.failed !== b.failed) return a.failed ? 1 : -1;
+        if (a.score !== b.score) return a.score - b.score;
+        const tr = typeRank(a.ipType) - typeRank(b.ipType);
+        if (tr !== 0) return tr;
+        return (a.egress?.elapsedMs || 99999) - (b.egress?.elapsedMs || 99999);
+      });
+    }
+
+    function renderRankTable() {
+      const wrap = $('rankTableWrap');
+      const tbody = $('rankTableBody');
+      if (!state.rankRows.length) {
+        wrap.classList.remove('show');
+        tbody.innerHTML = '';
+        return;
+      }
+
+      const sorted = sortRankRowsClient(state.rankRows);
+      const targetGroup = $('rankTargetGroup').value;
+
+      tbody.innerHTML = sorted.map((r, idx) => {
+        const rank = idx + 1;
+        const rankCls = rank === 1 ? 'r1' : rank === 2 ? 'r2' : rank === 3 ? 'r3' : '';
+        const ip = r.egress?.ipv4 || '失败';
+        const locStr = [r.countryCode, r.city].filter(Boolean).join(' · ');
+        const orgStr = [r.asn, r.isp].filter(Boolean).join(' ');
+
+        const typeText = r.failed
+          ? '—'
+          : r.ipType === 'residential'
+            ? '住宅家宽'
+            : r.ipType === 'hosting'
+              ? '机房'
+              : r.ipType === 'business'
+                ? '商宽'
+                : '未知';
+        const typeCls = typeText === '住宅家宽' ? 'good' : typeText === '机房' ? 'warn' : '';
+        const nativeText = r.isNative === true ? '原生' : r.isNative === false ? '广播' : '';
+
+        const detailParts = [];
+        if (r.ippureScore !== null && r.ippureScore !== undefined) detailParts.push(`IPPure: ${r.ippureScore}`);
+        if (r.ipokRisk !== null && r.ipokRisk !== undefined) detailParts.push(`ipok: ${r.ipokRisk}`);
+        if (r.sharedUsers) detailParts.push(`共享: ${r.sharedUsers}`);
+        if (r.flags?.length) detailParts.push(`标记: ${r.flags.join('/')}`);
+        if (r.fromCache) detailParts.push('缓存');
+        if (r.ipokError) detailParts.push(`ipok降级`);
+
+        const delayText = r.egress?.elapsedMs ? `${r.egress.elapsedMs}ms` : '—';
+
+        return `
+          <tr>
+            <td><span class="rank-num ${rankCls}">#${rank}</span></td>
+            <td>
+              <div style="font-weight:600;max-width:260px;word-break:break-word;">${esc(r.nodeName)}</div>
+              <div class="rank-sub">${esc(r.nodeType)}</div>
+            </td>
+            <td>
+              ${r.egress?.ipv4
+                ? `<div class="rank-ip" data-copy="${esc(ip)}" title="点击复制 IP">${esc(ip)}</div>`
+                : `<div style="color:#fca5a5;">${esc(r.summary || '连接失败')}</div>`}
+              ${locStr ? `<div class="rank-sub">${esc(locStr)}</div>` : ''}
+              ${orgStr ? `<div class="rank-sub" style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(orgStr)}">${esc(orgStr)}</div>` : ''}
+            </td>
+            <td>
+              <div class="${typeCls}" style="font-weight:600;">${esc(typeText)}</div>
+              ${nativeText ? `<div class="rank-sub">${esc(nativeText)}</div>` : ''}
+            </td>
+            <td>
+              <span class="badge ${esc(r.level || 'high')}">${r.failed ? '失败' : `${r.score}分 · ${esc(r.label)}`}</span>
+              ${!r.failed && r.summary ? `<div class="rank-sub" style="max-width:210px;">${esc(r.summary)}</div>` : ''}
+            </td>
+            <td>
+              <div class="rank-sub" style="color:var(--text);">${esc(detailParts.join(' · ') || '—')}</div>
+            </td>
+            <td style="white-space:nowrap;">${esc(delayText)}</td>
+            <td>
+              <div class="rank-actions">
+                ${!r.failed && targetGroup ? `<button class="btn-secondary btn-xs" data-select-node="${esc(r.nodeName)}">选用</button>` : ''}
+                ${r.egress?.ipv4 ? `<a href="https://ipok.io/?ip=${encodeURIComponent(r.egress.ipv4)}" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;font-weight:600;font-size:12px;">ipok ↗</a>` : ''}
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      wrap.classList.add('show');
+    }
+
+    function stopGroupRanking(quiet = false) {
+      if (state.rankSource) {
+        state.rankSource.close();
+        state.rankSource = null;
+      }
+      $('btnRankGroup').disabled = false;
+      $('btnRankGroup').textContent = '一键优选排序';
+      $('btnStopRank').style.display = 'none';
+      if (!quiet && state.rankRows.length) {
+        $('rankProgressText').textContent = `已停止，当前已排序展示 ${state.rankRows.length} 个节点`;
+      }
+    }
+
+    function startGroupRanking() {
+      const groupName = $('rankGroupSelect').value;
+      if (!groupName) {
+        showError('请先选择要优选排序的分组');
+        return;
+      }
+      if (state.rankSource) stopGroupRanking(true);
+      showError('');
+
+      state.rankRows = [];
+      renderRankTable();
+
+      const params = new URLSearchParams({
+        group: groupName,
+        filter: $('rankFilter').value.trim(),
+        limit: $('rankLimit').value,
+        mode: $('rankMode').value,
+        forceRefresh: $('chkForceRefresh').checked ? '1' : '0',
+      });
+
+      $('btnRankGroup').disabled = true;
+      $('btnRankGroup').innerHTML = '<span class="spinner"></span>逐个检测中...';
+      $('btnStopRank').style.display = 'inline-block';
+      $('rankProgress').classList.add('show');
+      $('rankProgressText').textContent = '正在连接 Clash Verge 准备节点列表...';
+      $('rankProgressPct').textContent = '0%';
+      $('rankProgressBar').style.width = '0%';
+
+      const es = new EventSource(`/api/rank-group?${params.toString()}`);
+      state.rankSource = es;
+
+      es.addEventListener('start', (e) => {
+        const d = JSON.parse(e.data);
+        $('rankProgressText').textContent = d.message;
+      });
+
+      es.addEventListener('node_start', (e) => {
+        const d = JSON.parse(e.data);
+        $('rankProgressText').textContent = d.message;
+      });
+
+      es.addEventListener('node_done', (e) => {
+        const d = JSON.parse(e.data);
+        state.rankRows.push(d.row);
+        const pct = Math.round((d.index / Math.max(1, d.total)) * 100);
+        $('rankProgressBar').style.width = `${pct}%`;
+        $('rankProgressPct').textContent = `${d.index}/${d.total} (${pct}%)`;
+        renderRankTable();
+        if (d.cache && state.status) {
+          state.status.cache = d.cache;
+          renderStatusBar(state.status);
+        }
+      });
+
+      es.addEventListener('batch_start', (e) => {
+        const d = JSON.parse(e.data);
+        $('rankProgressText').textContent = d.message;
+      });
+
+      es.addEventListener('done', (e) => {
+        const d = JSON.parse(e.data);
+        state.rankRows = d.ranked || state.rankRows;
+        renderRankTable();
+        $('rankProgressBar').style.width = '100%';
+        $('rankProgressPct').textContent = '100%';
+        const top = state.rankRows[0];
+        const bestHint = top && !top.failed ? ` · 最优 #1: ${top.nodeName} (${top.score}分)` : '';
+        $('rankProgressText').textContent = `完成！共测 ${d.testedCount} 个节点（${d.uniqueIpCount} 个去重 IP，耗时 ${(d.elapsedMs / 1000).toFixed(1)}s）${bestHint}`;
+        if (d.cache && state.status) {
+          state.status.cache = d.cache;
+          renderStatusBar(state.status);
+        }
+        stopGroupRanking(true);
+      });
+
+      es.addEventListener('error_msg', (e) => {
+        const d = JSON.parse(e.data);
+        showError(d.error || '分组排序失败');
+        stopGroupRanking(true);
+      });
+
+      es.onerror = () => {
+        if (state.rankSource === es) {
+          stopGroupRanking(true);
+        }
+      };
+    }
+
+    async function applySelectedNode(nodeName, btnEl) {
+      const targetGroup = $('rankTargetGroup').value;
+      if (!targetGroup) {
+        showError('请先选择「选用切入」目标分组');
+        return;
+      }
+      showError('');
+      const oldText = btnEl.textContent;
+      btnEl.disabled = true;
+      btnEl.textContent = '切换中...';
+      try {
+        const res = await fetch('/api/select-node', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ groupName: targetGroup, nodeName }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || '切换失败');
+        btnEl.textContent = '已切入 ✓';
+        showToast(`已将「${targetGroup}」切换到：${nodeName}`);
+        await loadStatus(false);
+        setTimeout(() => {
+          btnEl.textContent = oldText;
+          btnEl.disabled = false;
+        }, 1600);
+      } catch (err) {
+        showError(err.message);
+        btnEl.textContent = oldText;
+        btnEl.disabled = false;
+      }
+    }
+
     document.addEventListener('click', (e) => {
       const copyBtn = e.target.closest('[data-copy]');
       if (copyBtn) {
         const ip = copyBtn.getAttribute('data-copy');
         navigator.clipboard?.writeText(ip);
-        const old = copyBtn.textContent;
-        copyBtn.textContent = '已复制';
-        setTimeout(() => { copyBtn.textContent = old; }, 1200);
+        if (copyBtn.tagName === 'BUTTON') {
+          const old = copyBtn.textContent;
+          copyBtn.textContent = '已复制';
+          setTimeout(() => { copyBtn.textContent = old; }, 1200);
+        } else {
+          showToast(`已复制 IP: ${ip}`);
+        }
+        return;
+      }
+      const selectBtn = e.target.closest('[data-select-node]');
+      if (selectBtn) {
+        applySelectedNode(selectBtn.getAttribute('data-select-node'), selectBtn);
         return;
       }
       const routeChip = e.target.closest('[data-route]');
@@ -1154,6 +1682,13 @@
       }
     });
 
+    $('rankGroupSelect').addEventListener('change', () => {
+      syncRankTargetGroup();
+      updateRankMatchCount();
+    });
+    $('rankFilter').addEventListener('input', updateRankMatchCount);
+    $('btnRankGroup').addEventListener('click', startGroupRanking);
+    $('btnStopRank').addEventListener('click', () => stopGroupRanking(false));
     $('btnRouteLookup').addEventListener('click', () => runRouteLookup());
     $('routeInput').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') runRouteLookup();

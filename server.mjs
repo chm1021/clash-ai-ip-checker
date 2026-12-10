@@ -7,6 +7,8 @@ import {
   getDashboardStatus,
   scanKeyGroups,
   testSingleNode,
+  rankGroupNodes,
+  selectGroupNode,
   clearCache,
 } from './lib/checker.mjs';
 import { lookupRoute } from './lib/router.mjs';
@@ -94,6 +96,61 @@ const server = http.createServer(async (req, res) => {
         forceRefresh: Boolean(body.forceRefresh),
         useIpok: body.useIpok !== false,
       });
+      sendJson(res, 200, result);
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/api/rank-group') {
+      const groupName = url.searchParams.get('group') || '';
+      const filter = url.searchParams.get('filter') || '';
+      const limit = Number(url.searchParams.get('limit') || '15');
+      const mode = url.searchParams.get('mode') === 'fast' ? 'fast' : 'full';
+      const forceRefresh = url.searchParams.get('forceRefresh') === '1';
+
+      if (!groupName) {
+        sendJson(res, 400, { ok: false, error: '请先选择要优选排序的分组' });
+        return;
+      }
+
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+      });
+
+      const controller = new AbortController();
+      req.on('close', () => controller.abort());
+
+      const sendEvent = (event, data) => {
+        if (res.writableEnded) return;
+        res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      };
+
+      try {
+        await rankGroupNodes({
+          groupName,
+          filter,
+          limit,
+          mode,
+          forceRefresh,
+          signal: controller.signal,
+          onProgress: (ev) => sendEvent(ev.stage || 'progress', ev),
+        });
+      } catch (err) {
+        sendEvent('error_msg', { ok: false, error: err.message || '分组排序检测失败' });
+      } finally {
+        if (!res.writableEnded) res.end();
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/select-node') {
+      const body = await readJsonBody(req);
+      if (!body.groupName || !body.nodeName) {
+        sendJson(res, 400, { ok: false, error: '缺少 groupName 或 nodeName' });
+        return;
+      }
+      const result = await selectGroupNode(String(body.groupName), String(body.nodeName));
       sendJson(res, 200, result);
       return;
     }
