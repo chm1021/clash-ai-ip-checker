@@ -79,6 +79,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && pathname === '/api/scan-groups') {
       const body = await readJsonBody(req);
       const result = await scanKeyGroups({
+        groups: Array.isArray(body.groups) ? body.groups : null,
         forceRefresh: Boolean(body.forceRefresh),
         useIpok: body.useIpok !== false,
       });

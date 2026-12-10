@@ -730,6 +730,86 @@
       z-index: 999;
     }
     .toast.show { opacity: 1; transform: translateY(0); }
+
+    .multi-select {
+      position: relative;
+      display: inline-block;
+    }
+    .multi-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-soft);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 13px;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .multi-trigger:hover {
+      border-color: var(--accent);
+    }
+    .multi-menu {
+      display: none;
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 0;
+      min-width: 340px;
+      max-width: 440px;
+      max-height: 380px;
+      background: #131c31;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 12px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+      z-index: 200;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .multi-menu.open { display: flex; }
+    .multi-actions {
+      display: flex;
+      gap: 6px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.65);
+      flex-wrap: wrap;
+    }
+    .multi-list {
+      overflow-y: auto;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .multi-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 7px 9px;
+      border-radius: 8px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .multi-item:hover {
+      background: rgba(56, 189, 248, 0.08);
+    }
+    .multi-item input {
+      margin-top: 3px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .multi-item-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .multi-item-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      word-break: break-all;
+    }
   </style>
 </head>
 <body>
@@ -747,7 +827,22 @@
     <section class="toolbar">
       <div class="toolbar-row">
         <div class="btn-group">
-          <button class="btn-primary" id="btnScan">一键检测当前分组</button>
+          <div class="multi-select" id="scanGroupPicker">
+            <button type="button" class="multi-trigger" id="btnPickGroups">
+              <span id="pickGroupsLabel">选择检测分组 (加载中...)</span>
+              <span style="color:var(--muted);">▾</span>
+            </button>
+            <div class="multi-menu" id="pickGroupsMenu">
+              <div class="multi-actions">
+                <button type="button" class="btn-secondary btn-xs" id="btnGroupsDefault">默认推荐</button>
+                <button type="button" class="btn-secondary btn-xs" id="btnGroupsProxy">全选代理组</button>
+                <button type="button" class="btn-secondary btn-xs" id="btnGroupsAll">全选</button>
+                <button type="button" class="btn-secondary btn-xs" id="btnGroupsClear">清空</button>
+              </div>
+              <div class="multi-list" id="pickGroupsList"></div>
+            </div>
+          </div>
+          <button class="btn-primary" id="btnScan">一键检测所选分组</button>
           <button class="btn-secondary" id="btnRefreshStatus">刷新分组状态</button>
           <button class="btn-secondary" id="btnClearCache">清空本地缓存</button>
         </div>
@@ -834,7 +929,7 @@
           </select>
         </div>
         <div class="rank-field">
-          <label for="rankTargetGroup">选用切入：</label>
+          <label for="rankTargetGroup">应用到分组：</label>
           <select id="rankTargetGroup"><option value="">加载中...</option></select>
         </div>
         <button class="btn-primary" id="btnRankGroup">一键优选排序</button>
@@ -914,6 +1009,8 @@
     const state = {
       status: null,
       allNodes: [],
+      allGroups: [],
+      selectedScanGroups: new Set(),
       groupCatalog: [],
       scanning: false,
       rankSource: null,
@@ -995,10 +1092,77 @@
       if (filtered.includes(prev)) sel.value = prev;
     }
 
+    function getScanStorageKey(allGroups) {
+      const sig = (allGroups || []).map((g) => g.name).sort().join('|');
+      return `clash_ai_selected_groups_v1:${sig}`;
+    }
+
+    function initSelectedScanGroups(allGroups) {
+      const validNames = new Set((allGroups || []).map((g) => g.name));
+      const key = getScanStorageKey(allGroups);
+      let loaded = null;
+      try {
+        const raw = localStorage.getItem(key);
+        if (raw) {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr)) {
+            const filtered = arr.filter((n) => validNames.has(n));
+            if (filtered.length) loaded = filtered;
+          }
+        }
+      } catch { /* ignore */ }
+
+      if (loaded) {
+        state.selectedScanGroups = new Set(loaded);
+      } else {
+        const defaults = (allGroups || []).filter((g) => g.isDefault).map((g) => g.name);
+        state.selectedScanGroups = new Set(defaults.length ? defaults : (allGroups || []).slice(0, 3).map((g) => g.name));
+      }
+    }
+
+    function saveSelectedScanGroups() {
+      try {
+        const key = getScanStorageKey(state.allGroups);
+        localStorage.setItem(key, JSON.stringify([...state.selectedScanGroups]));
+      } catch { /* ignore */ }
+    }
+
+    function getSelectedGroupObjects() {
+      return (state.allGroups || []).filter((g) => state.selectedScanGroups.has(g.name));
+    }
+
+    function renderGroupPicker() {
+      const list = $('pickGroupsList');
+      const all = state.allGroups || [];
+      $('pickGroupsLabel').textContent = `选择检测分组 (已选 ${state.selectedScanGroups.size}/${all.length})`;
+
+      if (!all.length) {
+        list.innerHTML = '<div style="padding:10px;color:var(--muted);font-size:12px;">暂无可用分组</div>';
+        return;
+      }
+
+      list.innerHTML = all.map((g) => {
+        const checked = state.selectedScanGroups.has(g.name) ? 'checked' : '';
+        return `
+          <label class="multi-item">
+            <input type="checkbox" data-pick-group="${esc(g.name)}" ${checked} />
+            <div>
+              <div class="multi-item-title">${esc(g.name)} <span style="font-weight:400;color:var(--muted);font-size:11.5px;">(${esc(g.role)})</span></div>
+              <div class="multi-item-sub">当前: ${esc(g.leafName)}</div>
+            </div>
+          </label>
+        `;
+      }).join('');
+    }
+
     function renderStatusPreviewCards(groups) {
       const grid = $('resultsGrid');
-      if (!groups || !groups.length) return;
-      grid.innerHTML = groups.map((g) => `
+      const target = groups || getSelectedGroupObjects();
+      if (!target || !target.length) {
+        grid.innerHTML = '<div class="empty-state">请先在上方「选择检测分组」下拉菜单中勾选至少 1 个分组。</div>';
+        return;
+      }
+      grid.innerHTML = target.map((g) => `
         <article class="card">
           <div class="card-head">
             <div>
@@ -1008,7 +1172,7 @@
             <span class="badge neutral">待检测</span>
           </div>
           <div class="chain">链路：${g.chain.map(esc).join(' → ')}</div>
-          <div style="font-size:12.5px;color:var(--muted);">点击「一键检测当前分组」获取该分组真实出口 IP、纯净度评分和 AI 连通状态。</div>
+          <div style="font-size:12.5px;color:var(--muted);">点击「一键检测所选分组」获取该分组真实出口 IP、纯净度评分和 AI 连通状态。</div>
         </article>
       `).join('');
     }
@@ -1049,7 +1213,9 @@
       const ipApi = item.purity?.ipApi?.ok ? item.purity.ipApi.data : null;
       const ippure = item.egress?.ippure || null;
 
-      const ip = item.egress?.ipv4 || '获取失败';
+      const isDirectCard = item.leafName === 'DIRECT';
+      const isRejectCard = item.leafName === 'REJECT' || item.leafName === 'REJECT-DROP';
+      const ip = isDirectCard ? 'DIRECT（直连）' : isRejectCard ? `${item.leafName}（拦截）` : (item.egress?.ipv4 || '获取失败');
       const country = ipok?.geo?.country || ippure?.country || ipApi?.country || '未知';
       const cc = ipok?.geo?.countryCode || ippure?.countryCode || ipApi?.countryCode || '';
       const city = ipok?.geo?.city || ippure?.city || ipApi?.city || '';
@@ -1196,11 +1362,14 @@
         if (!res.ok || !data.ok) throw new Error(data.error || '无法读取状态');
         state.status = data;
         state.allNodes = data.allLeafNodes || [];
+        state.allGroups = data.allGroups || data.groups || [];
         state.groupCatalog = data.groupCatalog || [];
+        initSelectedScanGroups(state.allGroups);
         renderStatusBar(data);
+        renderGroupPicker();
         renderNodeOptions($('nodeFilter').value);
         renderRankGroupOptions();
-        if (renderPreview) renderStatusPreviewCards(data.groups);
+        if (renderPreview) renderStatusPreviewCards();
       } catch (err) {
         renderStatusBar(null);
         showError(err.message);
@@ -1219,14 +1388,21 @@
 
     async function runGroupScan() {
       if (state.scanning) return;
+      const chosenGroups = getSelectedGroupObjects().map((g) => g.name);
+      if (!chosenGroups.length) {
+        showError('请先在「选择检测分组」下拉框里勾选至少 1 个分组');
+        return;
+      }
+      $('pickGroupsMenu').classList.remove('open');
       showError('');
       showWarnings([]);
-      setBusy(true, 'btnScan', '正在检测中...');
+      setBusy(true, 'btnScan', `正在检测 ${chosenGroups.length} 个分组...`);
       try {
         const res = await fetch('/api/scan-groups', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            groups: chosenGroups,
             useIpok: $('chkUseIpok').checked,
             forceRefresh: $('chkForceRefresh').checked,
           }),
@@ -1235,7 +1411,7 @@
         if (!res.ok || !data.ok) throw new Error(data.error || '检测失败');
 
         $('resultsGrid').innerHTML = data.results.map(renderCard).join('');
-        $('scanMeta').textContent = `耗时 ${(data.elapsedMs / 1000).toFixed(1)}s · ${new Date(data.scannedAt).toLocaleTimeString()}`;
+        $('scanMeta').textContent = `已检测 ${data.results.length} 个分组 · 耗时 ${(data.elapsedMs / 1000).toFixed(1)}s · ${new Date(data.scannedAt).toLocaleTimeString()}`;
         showWarnings(data.crossWarnings);
         if (state.status) {
           state.status.cache = data.cache;
@@ -1245,7 +1421,7 @@
       } catch (err) {
         showError(err.message);
       } finally {
-        setBusy(false, 'btnScan', '一键检测当前分组');
+        setBusy(false, 'btnScan', '一键检测所选分组');
       }
     }
 
@@ -1659,6 +1835,9 @@
     }
 
     document.addEventListener('click', (e) => {
+      if (!e.target.closest('#scanGroupPicker')) {
+        $('pickGroupsMenu').classList.remove('open');
+      }
       const copyBtn = e.target.closest('[data-copy]');
       if (copyBtn) {
         const ip = copyBtn.getAttribute('data-copy');
@@ -1690,6 +1869,54 @@
         $('nodeSelect').value = nodeName;
         runSingleNodeTest();
       }
+    });
+
+    $('btnPickGroups').addEventListener('click', (e) => {
+      e.stopPropagation();
+      $('pickGroupsMenu').classList.toggle('open');
+    });
+
+    $('pickGroupsList').addEventListener('change', (e) => {
+      const cb = e.target.closest('[data-pick-group]');
+      if (!cb) return;
+      const name = cb.getAttribute('data-pick-group');
+      if (cb.checked) state.selectedScanGroups.add(name);
+      else state.selectedScanGroups.delete(name);
+      saveSelectedScanGroups();
+      renderGroupPicker();
+      renderStatusPreviewCards();
+    });
+
+    $('btnGroupsDefault').addEventListener('click', () => {
+      const defaults = (state.allGroups || []).filter((g) => g.isDefault).map((g) => g.name);
+      state.selectedScanGroups = new Set(defaults);
+      saveSelectedScanGroups();
+      renderGroupPicker();
+      renderStatusPreviewCards();
+    });
+
+    $('btnGroupsProxy').addEventListener('click', () => {
+      const proxies = (state.allGroups || [])
+        .filter((g) => !g.isDirect && !g.isReject && g.kind !== 'reject')
+        .map((g) => g.name);
+      state.selectedScanGroups = new Set(proxies);
+      saveSelectedScanGroups();
+      renderGroupPicker();
+      renderStatusPreviewCards();
+    });
+
+    $('btnGroupsAll').addEventListener('click', () => {
+      state.selectedScanGroups = new Set((state.allGroups || []).map((g) => g.name));
+      saveSelectedScanGroups();
+      renderGroupPicker();
+      renderStatusPreviewCards();
+    });
+
+    $('btnGroupsClear').addEventListener('click', () => {
+      state.selectedScanGroups = new Set();
+      saveSelectedScanGroups();
+      renderGroupPicker();
+      renderStatusPreviewCards();
     });
 
     $('rankGroupSelect').addEventListener('change', () => {
