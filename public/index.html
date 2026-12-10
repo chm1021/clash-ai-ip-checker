@@ -797,7 +797,7 @@
     <section class="rank-card">
       <div class="route-head">
         <h2>分组节点一键优选排序</h2>
-        <span>逐个检测节点出口 IP 并实时按 AI 风险分从低到高排序（支持一键切入目标分组）</span>
+        <span>并发检测节点出口 IP 并实时按 AI 风险分从低到高排序（支持一键切入目标分组）</span>
       </div>
       <div class="rank-controls">
         <div class="rank-field">
@@ -823,6 +823,14 @@
           <select id="rankMode">
             <option value="full" selected>单 IP 完整评分（ipok 10源 + IPPure）</option>
             <option value="fast">快速估算（ipok 批量 + IPPure）</option>
+          </select>
+        </div>
+        <div class="rank-field">
+          <label for="rankConcurrency">并发：</label>
+          <select id="rankConcurrency">
+            <option value="3">3 并发</option>
+            <option value="5" selected>5 并发</option>
+            <option value="8">8 并发</option>
           </select>
         </div>
         <div class="rank-field">
@@ -1545,11 +1553,12 @@
         filter: $('rankFilter').value.trim(),
         limit: $('rankLimit').value,
         mode: $('rankMode').value,
+        concurrency: $('rankConcurrency').value,
         forceRefresh: $('chkForceRefresh').checked ? '1' : '0',
       });
 
       $('btnRankGroup').disabled = true;
-      $('btnRankGroup').innerHTML = '<span class="spinner"></span>逐个检测中...';
+      $('btnRankGroup').innerHTML = '<span class="spinner"></span>并发检测中...';
       $('btnStopRank').style.display = 'inline-block';
       $('rankProgress').classList.add('show');
       $('rankProgressText').textContent = '正在连接 Clash Verge 准备节点列表...';
@@ -1575,6 +1584,7 @@
         const pct = Math.round((d.index / Math.max(1, d.total)) * 100);
         $('rankProgressBar').style.width = `${pct}%`;
         $('rankProgressPct').textContent = `${d.index}/${d.total} (${pct}%)`;
+        if (d.message) $('rankProgressText').textContent = d.message;
         renderRankTable();
         if (d.cache && state.status) {
           state.status.cache = d.cache;

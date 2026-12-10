@@ -105,6 +105,7 @@ const server = http.createServer(async (req, res) => {
       const filter = url.searchParams.get('filter') || '';
       const limit = Number(url.searchParams.get('limit') || '15');
       const mode = url.searchParams.get('mode') === 'fast' ? 'fast' : 'full';
+      const concurrency = Number(url.searchParams.get('concurrency') || '5');
       const forceRefresh = url.searchParams.get('forceRefresh') === '1';
 
       if (!groupName) {
@@ -132,6 +133,7 @@ const server = http.createServer(async (req, res) => {
           filter,
           limit,
           mode,
+          concurrency,
           forceRefresh,
           signal: controller.signal,
           onProgress: (ev) => sendEvent(ev.stage || 'progress', ev),
