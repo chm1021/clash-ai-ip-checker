@@ -104,7 +104,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && pathname === '/api/rank-group') {
       const groupName = url.searchParams.get('group') || '';
       const filter = url.searchParams.get('filter') || '';
-      const limit = Number(url.searchParams.get('limit') || '15');
+      const limit = Number(url.searchParams.get('limit') || '0');
       const mode = url.searchParams.get('mode') === 'fast' ? 'fast' : 'full';
       const concurrency = Number(url.searchParams.get('concurrency') || '5');
       const forceRefresh = url.searchParams.get('forceRefresh') === '1';
