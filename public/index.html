@@ -608,9 +608,9 @@
       align-items: center;
       gap: 6px;
     }
-    #rankFilter { width: 150px; }
-    #rankGroupSelect { min-width: 170px; max-width: 240px; }
-    #rankTargetGroup { min-width: 150px; max-width: 220px; }
+    #rankFilter, #speedFilter { width: 150px; }
+    #rankGroupSelect, #speedGroupSelect { min-width: 170px; max-width: 240px; }
+    #rankTargetGroup, #speedTargetGroup { min-width: 150px; max-width: 220px; }
     .progress-wrap {
       display: none;
       flex-direction: column;
@@ -891,6 +891,85 @@
 
     <section class="rank-card">
       <div class="route-head">
+        <h2>分组节点一键限速测速</h2>
+        <span>分批低并发 + 节点间隔测速，避免单入口机场（如快冲云）触发限流全红；结果自动同步回写至 Clash Verge</span>
+      </div>
+      <div class="rank-controls">
+        <div class="rank-field">
+          <label for="speedGroupSelect">待测分组：</label>
+          <select id="speedGroupSelect"><option value="">加载中...</option></select>
+        </div>
+        <div class="rank-field">
+          <label for="speedFilter">筛选：</label>
+          <input type="text" id="speedFilter" placeholder="留空测全组，如 日本 / 美国" />
+          <span id="speedMatchCount" style="font-size:12px;color:var(--muted);"></span>
+        </div>
+        <div class="rank-field">
+          <label for="speedConcurrency">并发：</label>
+          <select id="speedConcurrency">
+            <option value="1">1 并发（最稳）</option>
+            <option value="2" selected>2 并发（推荐）</option>
+            <option value="3">3 并发</option>
+            <option value="5">5 并发</option>
+          </select>
+        </div>
+        <div class="rank-field">
+          <label for="speedInterval">间隔：</label>
+          <select id="speedInterval">
+            <option value="0">0ms（不间隔）</option>
+            <option value="200">200ms</option>
+            <option value="400">400ms</option>
+            <option value="600" selected>600ms（推荐）</option>
+            <option value="1000">1000ms</option>
+          </select>
+        </div>
+        <div class="rank-field">
+          <label for="speedUrl">测速地址：</label>
+          <select id="speedUrl">
+            <option value="https://www.gstatic.com/generate_204" selected>gstatic (HTTPS)</option>
+            <option value="https://cp.cloudflare.com/generate_204">Cloudflare (HTTPS)</option>
+            <option value="https://www.google.com/generate_204">Google (HTTPS)</option>
+          </select>
+        </div>
+        <div class="rank-field">
+          <label for="speedTargetGroup">应用到分组：</label>
+          <select id="speedTargetGroup"><option value="">加载中...</option></select>
+        </div>
+        <label class="toggle" title="仅显示测速成功的节点">
+          <input type="checkbox" id="chkSpeedOnlyOk" />
+          <span>仅看可用</span>
+        </label>
+        <button class="btn-primary" id="btnSpeedGroup">一键限速测速</button>
+        <button class="btn-danger" id="btnStopSpeed" style="display:none;">停止</button>
+      </div>
+
+      <div id="speedProgress" class="progress-wrap">
+        <div class="progress-text">
+          <span id="speedProgressText">准备中...</span>
+          <span id="speedProgressPct">0%</span>
+        </div>
+        <div class="progress-track"><div id="speedProgressBar" class="progress-bar"></div></div>
+      </div>
+
+      <div id="speedTableWrap" class="rank-table-wrap">
+        <table class="rank-table">
+          <thead>
+            <tr>
+              <th>排名</th>
+              <th>节点</th>
+              <th>协议</th>
+              <th>延迟</th>
+              <th>状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="speedTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="rank-card">
+      <div class="route-head">
         <h2>分组节点一键优选排序</h2>
         <span>并发检测节点出口 IP 并实时按 AI 风险分从低到高排序（支持一键切入目标分组）</span>
       </div>
@@ -1015,6 +1094,8 @@
       scanning: false,
       rankSource: null,
       rankRows: [],
+      speedSource: null,
+      speedRows: [],
     };
 
     const $ = (id) => document.getElementById(id);
@@ -1368,6 +1449,7 @@
         renderStatusBar(data);
         renderGroupPicker();
         renderNodeOptions($('nodeFilter').value);
+        renderSpeedGroupOptions();
         renderRankGroupOptions();
         if (renderPreview) renderStatusPreviewCards();
       } catch (err) {
@@ -1544,6 +1626,221 @@
         $('btnRouteLookup').disabled = false;
         $('btnRouteLookup').textContent = '查询路由';
       }
+    }
+
+    function renderSpeedGroupOptions() {
+      const cat = state.groupCatalog || [];
+      const groupSel = $('speedGroupSelect');
+      const targetSel = $('speedTargetGroup');
+      if (!cat.length) {
+        groupSel.innerHTML = '<option value="">无可用分组</option>';
+        targetSel.innerHTML = '<option value="">无可用分组</option>';
+        return;
+      }
+
+      const prevGroup = groupSel.value;
+      const prevTarget = targetSel.value;
+
+      groupSel.innerHTML = cat.map((g) => (
+        `<option value="${esc(g.name)}">${esc(g.name)} (${g.leafNodes.length}节点${g.selectable ? '' : '·自动组'})</option>`
+      )).join('');
+
+      if (prevGroup && cat.some((g) => g.name === prevGroup)) {
+        groupSel.value = prevGroup;
+      } else {
+        const preferred = cat.find((g) => /^Ai\+$|🤖|AI网站/i.test(g.name)) || cat[0];
+        if (preferred) groupSel.value = preferred.name;
+      }
+
+      const selectables = cat.filter((g) => g.selectable);
+      targetSel.innerHTML = selectables.map((g) => (
+        `<option value="${esc(g.name)}">${esc(g.name)}</option>`
+      )).join('');
+
+      if (prevTarget && selectables.some((g) => g.name === prevTarget)) {
+        targetSel.value = prevTarget;
+      } else {
+        syncSpeedTargetGroup();
+      }
+      updateSpeedMatchCount();
+    }
+
+    function syncSpeedTargetGroup() {
+      const gName = $('speedGroupSelect').value;
+      const selectables = (state.groupCatalog || []).filter((g) => g.selectable);
+      if (selectables.some((g) => g.name === gName)) {
+        $('speedTargetGroup').value = gName;
+      } else {
+        const aiTarget = selectables.find((g) => /^Ai\+$|🤖|AI网站|^Google$/i.test(g.name)) || selectables[0];
+        if (aiTarget) $('speedTargetGroup').value = aiTarget.name;
+      }
+    }
+
+    function updateSpeedMatchCount() {
+      const gName = $('speedGroupSelect').value;
+      const kw = ($('speedFilter').value || '').trim().toLowerCase();
+      const entry = (state.groupCatalog || []).find((g) => g.name === gName);
+      if (!entry) {
+        $('speedMatchCount').textContent = '';
+        return;
+      }
+      const matched = kw
+        ? entry.leafNodes.filter((n) => n.toLowerCase().includes(kw)).length
+        : entry.leafNodes.length;
+      $('speedMatchCount').textContent = `匹配 ${matched} 个`;
+    }
+
+    function sortSpeedRowsClient(rows) {
+      return [...rows].sort((a, b) => {
+        if (a.ok !== b.ok) return a.ok ? -1 : 1;
+        if (a.ok && b.ok && a.delay !== b.delay) return a.delay - b.delay;
+        return a.nodeName.localeCompare(b.nodeName, 'zh-CN');
+      });
+    }
+
+    function renderSpeedTable() {
+      const wrap = $('speedTableWrap');
+      const tbody = $('speedTableBody');
+      if (!state.speedRows.length) {
+        wrap.classList.remove('show');
+        tbody.innerHTML = '';
+        return;
+      }
+
+      const onlyOk = $('chkSpeedOnlyOk').checked;
+      const sorted = sortSpeedRowsClient(state.speedRows).filter((r) => (!onlyOk || r.ok));
+      const targetGroup = $('speedTargetGroup').value;
+
+      if (!sorted.length) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:16px;">暂无可用节点（取消勾选「仅看可用」可查看超时节点）</td></tr>';
+        wrap.classList.add('show');
+        return;
+      }
+
+      tbody.innerHTML = sorted.map((r, idx) => {
+        const rank = idx + 1;
+        const rankCls = r.ok ? (rank === 1 ? 'r1' : rank === 2 ? 'r2' : rank === 3 ? 'r3' : '') : '';
+        const delayCls = !r.ok ? 'high' : r.delay < 200 ? 'low' : r.delay < 500 ? 'medium' : 'high';
+        const delayText = r.ok ? `${r.delay} ms` : '超时';
+        const statusText = r.ok ? '可用 · 已同步至 Clash' : (r.error || '超时 / 不可用');
+        const statusColor = r.ok ? '#86efac' : '#fca5a5';
+
+        return `
+          <tr>
+            <td><span class="rank-num ${rankCls}">${r.ok ? `#${rank}` : '—'}</span></td>
+            <td>
+              <div style="font-weight:600;word-break:break-word;">
+                ${esc(r.nodeName)}
+                ${r.isCurrent ? '<span class="badge low" style="margin-left:6px;padding:2px 7px;font-size:11px;">当前使用</span>' : ''}
+              </div>
+            </td>
+            <td style="white-space:nowrap;color:var(--muted);">${esc(r.nodeType)}</td>
+            <td style="white-space:nowrap;"><span class="badge ${delayCls}">${esc(delayText)}</span></td>
+            <td style="color:${statusColor};font-size:12px;">${esc(statusText)}</td>
+            <td>
+              <div class="rank-actions">
+                ${r.ok && targetGroup ? `<button class="btn-secondary btn-xs" data-speed-select-node="${esc(r.nodeName)}">选用</button>` : ''}
+                ${r.ok ? `<button class="btn-secondary btn-xs" data-trial-node="${esc(r.nodeName)}">测纯净度</button>` : ''}
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      wrap.classList.add('show');
+    }
+
+    function stopGroupSpeedtest(quiet = false) {
+      if (state.speedSource) {
+        state.speedSource.close();
+        state.speedSource = null;
+      }
+      $('btnSpeedGroup').disabled = false;
+      $('btnSpeedGroup').textContent = '一键限速测速';
+      $('btnStopSpeed').style.display = 'none';
+      if (!quiet && state.speedRows.length) {
+        const okCount = state.speedRows.filter((r) => r.ok).length;
+        $('speedProgressText').textContent = `已停止，当前已测 ${state.speedRows.length} 个节点（可用 ${okCount} 个）`;
+      }
+    }
+
+    function startGroupSpeedtest() {
+      const groupName = $('speedGroupSelect').value;
+      if (!groupName) {
+        showError('请先选择要测速的分组');
+        return;
+      }
+      if (state.speedSource) stopGroupSpeedtest(true);
+      showError('');
+
+      state.speedRows = [];
+      renderSpeedTable();
+
+      const params = new URLSearchParams({
+        group: groupName,
+        filter: $('speedFilter').value.trim(),
+        concurrency: $('speedConcurrency').value,
+        interval: $('speedInterval').value,
+        url: $('speedUrl').value,
+      });
+
+      $('btnSpeedGroup').disabled = true;
+      $('btnSpeedGroup').innerHTML = '<span class="spinner"></span>限速测速中...';
+      $('btnStopSpeed').style.display = 'inline-block';
+      $('speedProgress').classList.add('show');
+      $('speedProgressText').textContent = '正在连接 Clash Verge 准备限速测速...';
+      $('speedProgressPct').textContent = '0%';
+      $('speedProgressBar').style.width = '0%';
+
+      const es = new EventSource(`/api/speedtest-group?${params.toString()}`);
+      state.speedSource = es;
+
+      es.addEventListener('start', (e) => {
+        const d = JSON.parse(e.data);
+        $('speedProgressText').textContent = d.message;
+      });
+
+      es.addEventListener('node_done', (e) => {
+        const d = JSON.parse(e.data);
+        state.speedRows.push(d.row);
+        const pct = Math.round((d.index / Math.max(1, d.total)) * 100);
+        $('speedProgressBar').style.width = `${pct}%`;
+        $('speedProgressPct').textContent = `${d.index}/${d.total} (${pct}%)`;
+        if (d.message) $('speedProgressText').textContent = d.message;
+        renderSpeedTable();
+      });
+
+      es.addEventListener('done', (e) => {
+        const d = JSON.parse(e.data);
+        state.speedRows = d.sorted || state.speedRows;
+        renderSpeedTable();
+        if (d.circuitBroken) {
+          const pct = Math.round((d.testedCount / Math.max(1, d.total || d.testedCount)) * 100);
+          $('speedProgressBar').style.width = `${pct}%`;
+          $('speedProgressPct').textContent = `${d.testedCount}/${d.total || d.testedCount} (已熔断)`;
+          $('speedProgressText').textContent = d.circuitReason || '检测到连续超时，已自动熔断停止';
+          showError(d.circuitReason || '检测到连续超时，已自动熔断停止');
+        } else {
+          $('speedProgressBar').style.width = '100%';
+          $('speedProgressPct').textContent = '100%';
+          const fastest = state.speedRows.find((r) => r.ok);
+          const bestHint = fastest ? ` · 最快: ${fastest.nodeName} (${fastest.delay}ms)` : '';
+          $('speedProgressText').textContent = `完成！共测 ${d.testedCount} 个节点（可用 ${d.okCount} · 超时 ${d.failCount} · 耗时 ${(d.elapsedMs / 1000).toFixed(1)}s）${bestHint}，延迟已同步回 Clash Verge`;
+        }
+        stopGroupSpeedtest(true);
+      });
+
+      es.addEventListener('error_msg', (e) => {
+        const d = JSON.parse(e.data);
+        showError(d.error || '分组限速测速失败');
+        stopGroupSpeedtest(true);
+      });
+
+      es.onerror = () => {
+        if (state.speedSource === es) {
+          stopGroupSpeedtest(true);
+        }
+      };
     }
 
     function renderRankGroupOptions() {
@@ -1802,8 +2099,8 @@
       };
     }
 
-    async function applySelectedNode(nodeName, btnEl) {
-      const targetGroup = $('rankTargetGroup').value;
+    async function applySelectedNode(nodeName, btnEl, targetGroupOverride = null) {
+      const targetGroup = targetGroupOverride || $('rankTargetGroup').value;
       if (!targetGroup) {
         showError('请先选择「选用切入」目标分组');
         return;
@@ -1823,6 +2120,10 @@
         btnEl.textContent = '已切入 ✓';
         showToast(`已将「${targetGroup}」切换到：${nodeName}`);
         await loadStatus(false);
+        if (state.speedRows.length && targetGroup === $('speedGroupSelect').value) {
+          state.speedRows = state.speedRows.map((r) => ({ ...r, isCurrent: r.nodeName === nodeName }));
+          renderSpeedTable();
+        }
         setTimeout(() => {
           btnEl.textContent = oldText;
           btnEl.disabled = false;
@@ -1854,6 +2155,11 @@
       const selectBtn = e.target.closest('[data-select-node]');
       if (selectBtn) {
         applySelectedNode(selectBtn.getAttribute('data-select-node'), selectBtn);
+        return;
+      }
+      const speedSelectBtn = e.target.closest('[data-speed-select-node]');
+      if (speedSelectBtn) {
+        applySelectedNode(speedSelectBtn.getAttribute('data-speed-select-node'), speedSelectBtn, $('speedTargetGroup').value);
         return;
       }
       const routeChip = e.target.closest('[data-route]');
@@ -1918,6 +2224,15 @@
       renderGroupPicker();
       renderStatusPreviewCards();
     });
+
+    $('speedGroupSelect').addEventListener('change', () => {
+      syncSpeedTargetGroup();
+      updateSpeedMatchCount();
+    });
+    $('speedFilter').addEventListener('input', updateSpeedMatchCount);
+    $('chkSpeedOnlyOk').addEventListener('change', renderSpeedTable);
+    $('btnSpeedGroup').addEventListener('click', startGroupSpeedtest);
+    $('btnStopSpeed').addEventListener('click', () => stopGroupSpeedtest(false));
 
     $('rankGroupSelect').addEventListener('change', () => {
       syncRankTargetGroup();

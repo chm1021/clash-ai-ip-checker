@@ -8,6 +8,7 @@ import {
   scanKeyGroups,
   testSingleNode,
   rankGroupNodes,
+  speedtestGroupNodes,
   selectGroupNode,
   clearCache,
 } from './lib/checker.mjs';
@@ -98,6 +99,52 @@ const server = http.createServer(async (req, res) => {
         useIpok: body.useIpok !== false,
       });
       sendJson(res, 200, result);
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/api/speedtest-group') {
+      const groupName = url.searchParams.get('group') || '';
+      const filter = url.searchParams.get('filter') || '';
+      const concurrency = Number(url.searchParams.get('concurrency') || '3');
+      const intervalMs = Number(url.searchParams.get('interval') || '400');
+      const timeoutMs = Number(url.searchParams.get('timeout') || '5000');
+      const testUrl = url.searchParams.get('url') || 'https://www.gstatic.com/generate_204';
+
+      if (!groupName) {
+        sendJson(res, 400, { ok: false, error: '请先选择要测速的分组' });
+        return;
+      }
+
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+      });
+
+      const controller = new AbortController();
+      req.on('close', () => controller.abort());
+
+      const sendEvent = (event, data) => {
+        if (res.writableEnded) return;
+        res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      };
+
+      try {
+        await speedtestGroupNodes({
+          groupName,
+          filter,
+          concurrency,
+          intervalMs,
+          timeoutMs,
+          testUrl,
+          signal: controller.signal,
+          onProgress: (ev) => sendEvent(ev.stage || 'progress', ev),
+        });
+      } catch (err) {
+        sendEvent('error_msg', { ok: false, error: err.message || '分组限速测速失败' });
+      } finally {
+        if (!res.writableEnded) res.end();
+      }
       return;
     }
 
