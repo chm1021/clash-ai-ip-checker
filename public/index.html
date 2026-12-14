@@ -847,9 +847,9 @@
           <button class="btn-secondary" id="btnClearCache">清空本地缓存</button>
         </div>
         <div class="btn-group">
-          <label class="toggle" title="关闭后仅使用 IPPure + ip-api.com，不消耗 ipok.io 每日额度">
-            <input type="checkbox" id="chkUseIpok" checked />
-            <span>同时查询 ipok.io</span>
+          <label class="toggle" title="同时通过 DoH 检测 Spamhaus / Barracuda / SpamCop / SORBS 四大黑名单库">
+            <input type="checkbox" id="chkIncludeDnsbl" checked />
+            <span>含 DNSBL 黑名单 (4库)</span>
           </label>
           <label class="toggle" title="默认 30 分钟内相同 IP 复用本地缓存，勾选则强制重新查询">
             <input type="checkbox" id="chkForceRefresh" />
@@ -995,8 +995,8 @@
         <div class="rank-field">
           <label for="rankMode">模式：</label>
           <select id="rankMode">
-            <option value="full" selected>单 IP 完整评分（ipok 10源 + IPPure）</option>
-            <option value="fast">快速估算（ipok 批量 + IPPure）</option>
+            <option value="full" selected>6 源完整评分（含 ipinfo / ipapi.is / DNSBL）</option>
+            <option value="fast">3 源快速评分（IPPure + proxycheck + ip-api）</option>
           </select>
         </div>
         <div class="rank-field">
@@ -1143,17 +1143,15 @@
         return;
       }
       const modeLabel = { rule: '规则模式', global: '全局模式', direct: '直连模式' }[data.mode] || data.mode;
-      const quota = data.cache?.ipokQuota?.arbitraryLookup;
-      const quotaText = quota
-        ? `ipok.io 剩余 ${quota.remaining}/${quota.limit}`
-        : `缓存 ${data.cache?.validCount || 0} 条 (${data.cache?.ttlMinutes || 30}m)`;
+      const engineLabel = data.cache?.engineLabel || '6 源综合纯净度检测';
+      const cacheText = `${engineLabel} · 缓存 ${data.cache?.validCount || 0} 条 (${data.cache?.ttlMinutes || 30}m)`;
 
       bar.innerHTML = `
         <span class="pill"><span class="dot"></span> Clash Verge 已连接</span>
         <span class="pill">模式: ${esc(modeLabel)}</span>
         <span class="pill">代理端口: ${esc(data.mixedPort)}</span>
         <span class="pill">兜底组: ${esc(data.matchGroup || '无')}</span>
-        <span class="pill" title="已开启 30 分钟本地缓存防限流">${esc(quotaText)}</span>
+        <span class="pill" title="已开启 30 分钟本地缓存防限流">${esc(cacheText)}</span>
       `;
     }
 
@@ -1260,62 +1258,86 @@
 
     function scoreClass(n) {
       if (n === null || n === undefined) return '';
-      if (n < 30) return 'good';
-      if (n < 60) return 'warn';
+      if (n <= 35) return 'good';
+      if (n < 65) return 'warn';
+      return 'bad';
+    }
+
+    function purityClass(n) {
+      if (n === null || n === undefined) return '';
+      if (n >= 65) return 'good';
+      if (n >= 36) return 'warn';
       return 'bad';
     }
 
     function formatIpType(item) {
-      const ipok = item.purity?.ipok?.ok ? item.purity.ipok.data : null;
+      const t = item.assessment?.ipType;
+      if (t === 'residential') return '住宅家宽';
+      if (t === 'business') return '商宽 Business';
+      if (t === 'hosting') return '机房 Hosting';
       const ipApi = item.purity?.ipApi?.ok ? item.purity.ipApi.data : null;
+      const pc = item.purity?.proxyCheck?.ok ? item.purity.proxyCheck.data : null;
       const ippure = item.egress?.ippure || null;
-
-      if (ipok?.ipType === 'residential') {
-        return ipok.usageType === 'dual_isp' ? '家宽 / 双属性ISP' : '住宅家宽';
-      }
-      if (ipok?.ipType === 'hosting' || ipApi?.hosting) return '机房 Hosting';
+      if (pc?.type) return pc.type;
+      if (ipApi?.hosting) return '机房 Hosting';
       if (ippure?.isResidential === true) return '住宅家宽';
       if (ippure?.isResidential === false) return '机房/非住宅';
-      return ipok?.ipType || '未知';
+      return '未知';
     }
 
     function formatNative(item) {
-      const ipok = item.purity?.ipok?.ok ? item.purity.ipok.data : null;
+      const n = item.assessment?.isNative;
       const ippure = item.egress?.ippure || null;
-      if (ipok?.nativeType === 'native' || ippure?.isBroadcast === false) return { text: '原生 IP', cls: 'good' };
-      if (ipok?.nativeType === 'broadcast' || ippure?.isBroadcast === true) return { text: '广播 IP', cls: 'warn' };
+      if (n === true || ippure?.isBroadcast === false) return { text: '原生 IP', cls: 'good' };
+      if (n === false || ippure?.isBroadcast === true) return { text: '广播 IP', cls: 'warn' };
       return { text: '未知', cls: '' };
     }
 
     function renderCard(item) {
-      const a = item.assessment || { level: 'high', label: '未知', score: 0, reasons: [], positives: [] };
-      const ipokWrap = item.purity?.ipok;
-      const ipok = ipokWrap?.ok ? ipokWrap.data : null;
+      const a = item.assessment || { level: 'high', label: '未知', score: 0, purityScore: 0, reasons: [], positives: [] };
       const ipApi = item.purity?.ipApi?.ok ? item.purity.ipApi.data : null;
+      const pc = item.purity?.proxyCheck?.ok ? item.purity.proxyCheck.data : null;
+      const ipinfo = item.purity?.ipinfo?.ok ? item.purity.ipinfo.data : null;
+      const ipapiIs = item.purity?.ipapiIs?.ok ? item.purity.ipapiIs.data : null;
+      const dnsbl = item.purity?.dnsbl && !item.purity.dnsbl.skipped ? item.purity.dnsbl : null;
       const ippure = item.egress?.ippure || null;
 
       const isDirectCard = item.leafName === 'DIRECT';
       const isRejectCard = item.leafName === 'REJECT' || item.leafName === 'REJECT-DROP';
       const ip = isDirectCard ? 'DIRECT（直连）' : isRejectCard ? `${item.leafName}（拦截）` : (item.egress?.ipv4 || '获取失败');
-      const country = ipok?.geo?.country || ippure?.country || ipApi?.country || '未知';
-      const cc = ipok?.geo?.countryCode || ippure?.countryCode || ipApi?.countryCode || '';
-      const city = ipok?.geo?.city || ippure?.city || ipApi?.city || '';
-      const asn = ipok?.geo?.asn || ippure?.asn || (ipApi?.as ? ipApi.as.split(' ')[0] : '');
-      const isp = ipok?.geo?.isp || ippure?.asOrganization || ipApi?.isp || '未知运营商';
+      const country = pc?.country || ippure?.country || ipApi?.country || ipapiIs?.country || '未知';
+      const cc = a.primaryCountry || pc?.countryCode || ippure?.countryCode || ipApi?.countryCode || ipinfo?.countryCode || '';
+      const city = pc?.city || ippure?.city || ipApi?.city || ipinfo?.city || ipapiIs?.city || '';
+      const asn = pc?.asn || ippure?.asn || ipinfo?.asn || (ipApi?.as ? ipApi.as.split(' ')[0] : '') || ipapiIs?.asn || '';
+      const isp = pc?.provider || ippure?.asOrganization || ipApi?.isp || ipinfo?.org || ipapiIs?.company || '未知运营商';
 
+      const purityScore = typeof a.purityScore === 'number' ? a.purityScore : Math.max(0, 100 - (a.score || 0));
       const ipTypeText = formatIpType(item);
-      const ipTypeCls = ipTypeText.includes('机房') ? 'warn' : ipTypeText.includes('家宽') || ipTypeText.includes('住宅') ? 'good' : '';
       const nativeInfo = formatNative(item);
+      const ipTypeCombined = nativeInfo.text !== '未知' ? `${ipTypeText} · ${nativeInfo.text}` : ipTypeText;
+      const ipTypeCls = ipTypeText.includes('机房') ? 'warn' : (ipTypeText.includes('家宽') || ipTypeText.includes('住宅')) ? 'good' : '';
 
-      const ipokScore = ipok ? ipok.risk : null;
-      const ippureScore = ippure ? ippure.fraudScore : null;
-      const sharedText = ipok?.sharedUsers?.range ? `${ipok.sharedUsers.range} 人` : '—';
-      const blListed = ipok?.blocklist?.listed?.length ?? null;
-      const blText = blListed === null ? '—' : blListed === 0 ? `干净 (0/${ipok.blocklist.total})` : `命中 ${blListed} 个`;
+      const pcRisk = typeof pc?.risk === 'number' ? pc.risk : null;
+      const ippureScore = typeof ippure?.fraudScore === 'number' ? ippure.fraudScore : null;
+      const geoCons = a.geoConsensus;
+      const geoText = geoCons && geoCons.totalCount > 0
+        ? (geoCons.isConsistent ? `${geoCons.consistentCount}/${geoCons.totalCount} 一致 (${geoCons.primaryCountry})` : `分歧 (${geoCons.countries.join('/')})`)
+        : '—';
+      const geoCls = geoCons && geoCons.totalCount > 0 ? (geoCons.isConsistent ? 'good' : 'warn') : '';
+
+      const blListed = dnsbl?.ok ? (dnsbl.listed?.length ?? 0) : null;
+      const blText = blListed === null
+        ? (item.purity?.dnsbl?.skipped ? '未启用' : '—')
+        : blListed === 0
+          ? `干净 (0/${dnsbl.checked})`
+          : `命中 ${blListed}/${dnsbl.checked}`;
       const blCls = blListed === 0 ? 'good' : blListed > 0 ? 'bad' : '';
 
+      const ipv6Extra = item.ipv6Geo
+        ? `(${[item.ipv6Geo.countryCode, typeof item.ipv6Geo.risk === 'number' ? `风险 ${item.ipv6Geo.risk}` : ''].filter(Boolean).join(' · ')})`
+        : '';
       const ipv6Html = item.egress?.ipv6
-        ? `<div class="ip-sub">IPv6: ${esc(item.egress.ipv6)} ${item.ipv6Geo?.countryCode ? `(${esc(item.ipv6Geo.countryCode)})` : ''}</div>`
+        ? `<div class="ip-sub">IPv6: ${esc(item.egress.ipv6)} ${esc(ipv6Extra)}</div>`
         : `<div class="ip-sub">IPv6: 无（仅 IPv4 出口）</div>`;
 
       const probesHtml = (item.probes && item.probes.length)
@@ -1336,43 +1358,61 @@
       const notesHtml = `
         <div class="notes">
           ${a.reasons.map((r) => `<div class="note-warn">⚠ ${esc(r)}</div>`).join('')}
-          ${a.positives.slice(0, 4).map((p) => `<div class="note-ok">✓ ${esc(p)}</div>`).join('')}
-          ${ipokWrap && !ipokWrap.ok && !ipokWrap.skipped ? `<div class="note-warn">ℹ ipok.io 降级提示: ${esc(ipokWrap.error)}</div>` : ''}
+          ${a.positives.slice(0, 5).map((p) => `<div class="note-ok">✓ ${esc(p)}</div>`).join('')}
         </div>
       `;
 
       let sourcesHtml = '';
-      if (ipok?.sources?.length) {
-        const rows = ipok.sources.map((s) => {
-          const flagged = Object.entries(s.flags || {})
-            .filter(([, v]) => v === true)
-            .map(([k]) => k);
-          return `
-            <tr>
-              <td>${esc(s.source)}${s.stale ? ' (缓存)' : ''}</td>
-              <td>${s.risk !== null && s.risk !== undefined ? esc(s.risk) : '—'}</td>
-              <td>${flagged.length ? esc(flagged.join(', ')) : '无异常'}</td>
-            </tr>
-          `;
-        }).join('');
+      if (a.sources?.length || a.breakdown?.length) {
+        const srcRows = (a.sources || []).map((s) => `
+          <tr>
+            <td>${esc(s.source)}</td>
+            <td>${esc(s.countryCode || '—')}</td>
+            <td>${s.risk !== null && s.risk !== undefined ? esc(s.risk) : '—'}</td>
+            <td>${esc(s.statusText || '—')}</td>
+          </tr>
+        `).join('');
+        const bdRows = (a.breakdown || []).map((b) => `
+          <tr>
+            <td>${esc(b.dimension)}</td>
+            <td class="${b.status === 'good' ? 'good' : b.status === 'bad' ? 'bad' : 'warn'}">${esc(b.impact)}</td>
+            <td>${esc(b.detail)}</td>
+          </tr>
+        `).join('');
         sourcesHtml = `
           <details>
-            <summary>查看 ipok.io 多引擎检测明细 (${ipok.sources.length} 源)</summary>
-            <table class="source-table">
-              <thead><tr><th>数据源</th><th>风险分</th><th>命中标记</th></tr></thead>
-              <tbody>${rows}</tbody>
-            </table>
+            <summary>查看多源检测明细 (${(a.sources || []).length} 源) 与综合得分拆解</summary>
+            ${srcRows ? `
+              <table class="source-table">
+                <thead><tr><th>数据源</th><th>地区</th><th>风险分</th><th>结果 / 标记</th></tr></thead>
+                <tbody>${srcRows}</tbody>
+              </table>
+            ` : ''}
+            ${bdRows ? `
+              <table class="source-table" style="margin-top:8px;">
+                <thead><tr><th>评分维度</th><th>分值影响</th><th>明细</th></tr></thead>
+                <tbody>${bdRows}</tbody>
+              </table>
+            ` : ''}
           </details>
         `;
       }
 
       const cacheBadge = item.purity?.fromCache
         ? `本地缓存 (${item.purity.cacheAgeMinutes} 分钟前)`
-        : '实时查询';
+        : '实时多源查询';
 
-      const ipokLink = item.egress?.ipv4
-        ? `<a href="https://ipok.io/?ip=${encodeURIComponent(item.egress.ipv4)}" target="_blank" rel="noopener">在 ipok.io 查看完整报告 ↗</a>`
+      const extLinks = item.egress?.ipv4
+        ? `<span>
+            <a href="https://scamalytics.com/ip/${encodeURIComponent(item.egress.ipv4)}" target="_blank" rel="noopener">Scamalytics ↗</a>
+            &nbsp;·&nbsp;
+            <a href="https://www.abuseipdb.com/check/${encodeURIComponent(item.egress.ipv4)}" target="_blank" rel="noopener">AbuseIPDB ↗</a>
+          </span>`
         : '';
+
+      const badgeText = isDirectCard || isRejectCard
+        ? a.label
+        : `纯净 ${purityScore}分 · ${a.label}`;
 
       return `
         <article class="card level-${esc(a.level)}">
@@ -1381,7 +1421,7 @@
               <h3 class="group-name">${esc(item.group)}</h3>
               <div class="group-role">${esc(item.role)}</div>
             </div>
-            <span class="badge ${esc(a.level)}">${esc(a.label)} (${esc(a.score)}分)</span>
+            <span class="badge ${esc(a.level)}">${esc(badgeText)}</span>
           </div>
 
           <div class="chain">链路：${(item.chain || []).map(esc).join(' → ')}</div>
@@ -1398,28 +1438,28 @@
 
           <div class="metrics">
             <div class="metric">
-              <div class="metric-label">IP 类型</div>
-              <div class="metric-val ${ipTypeCls}">${esc(ipTypeText)}</div>
+              <div class="metric-label">综合纯净分</div>
+              <div class="metric-val ${purityClass(purityScore)}">${isDirectCard || isRejectCard ? '—' : `${purityScore} / 100`}</div>
             </div>
             <div class="metric">
-              <div class="metric-label">原生 / 广播</div>
-              <div class="metric-val ${nativeInfo.cls}">${esc(nativeInfo.text)}</div>
+              <div class="metric-label">IP 类型 / 原生</div>
+              <div class="metric-val ${ipTypeCls}">${esc(ipTypeCombined)}</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">多库归属一致</div>
+              <div class="metric-val ${geoCls}">${esc(geoText)}</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">proxycheck 风险</div>
+              <div class="metric-val ${scoreClass(pcRisk)}">${pcRisk !== null ? `${pcRisk} / 100` : '—'}</div>
             </div>
             <div class="metric">
               <div class="metric-label">IPPure 欺诈分</div>
               <div class="metric-val ${scoreClass(ippureScore)}">${ippureScore !== null ? `${ippureScore} / 100` : '—'}</div>
             </div>
             <div class="metric">
-              <div class="metric-label">ipok.io 风险分</div>
-              <div class="metric-val ${scoreClass(ipokScore)}">${ipokScore !== null ? `${ipokScore} / 100` : '—'}</div>
-            </div>
-            <div class="metric">
-              <div class="metric-label">黑名单库</div>
+              <div class="metric-label">DNSBL 黑名单</div>
               <div class="metric-val ${blCls}">${esc(blText)}</div>
-            </div>
-            <div class="metric">
-              <div class="metric-label">估算共享人数</div>
-              <div class="metric-val">${esc(sharedText)}</div>
             </div>
           </div>
 
@@ -1429,7 +1469,7 @@
 
           <div class="card-foot">
             <span>${esc(cacheBadge)}</span>
-            ${ipokLink}
+            ${extLinks}
           </div>
         </article>
       `;
@@ -1485,7 +1525,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             groups: chosenGroups,
-            useIpok: $('chkUseIpok').checked,
+            includeDnsbl: $('chkIncludeDnsbl').checked,
             forceRefresh: $('chkForceRefresh').checked,
           }),
         });
@@ -1522,7 +1562,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             nodeName,
-            useIpok: $('chkUseIpok').checked,
+            includeDnsbl: $('chkIncludeDnsbl').checked,
             forceRefresh: $('chkForceRefresh').checked,
           }),
         });
@@ -1948,13 +1988,16 @@
         const nativeText = r.isNative === true ? '原生' : r.isNative === false ? '广播' : '';
 
         const detailParts = [];
+        if (r.proxyCheckRisk !== null && r.proxyCheckRisk !== undefined) detailParts.push(`proxycheck: ${r.proxyCheckRisk}`);
         if (r.ippureScore !== null && r.ippureScore !== undefined) detailParts.push(`IPPure: ${r.ippureScore}`);
-        if (r.ipokRisk !== null && r.ipokRisk !== undefined) detailParts.push(`ipok: ${r.ipokRisk}`);
-        if (r.sharedUsers) detailParts.push(`共享: ${r.sharedUsers}`);
+        if (r.geoConsistency) detailParts.push(`归属 ${r.geoConsistency}`);
+        if (r.blocklistListed !== null && r.blocklistListed !== undefined) {
+          detailParts.push(`DNSBL ${r.blocklistListed}/${r.blocklistTotal || 4}`);
+        }
         if (r.flags?.length) detailParts.push(`标记: ${r.flags.join('/')}`);
         if (r.fromCache) detailParts.push('缓存');
-        if (r.ipokError) detailParts.push(`ipok降级`);
 
+        const purityScore = typeof r.purityScore === 'number' ? r.purityScore : Math.max(0, 100 - (r.score || 0));
         const delayText = r.egress?.elapsedMs ? `${r.egress.elapsedMs}ms` : '—';
 
         return `
@@ -1976,7 +2019,7 @@
               ${nativeText ? `<div class="rank-sub">${esc(nativeText)}</div>` : ''}
             </td>
             <td>
-              <span class="badge ${esc(r.level || 'high')}">${r.failed ? '失败' : `${r.score}分 · ${esc(r.label)}`}</span>
+              <span class="badge ${esc(r.level || 'high')}">${r.failed ? '失败' : `纯净 ${purityScore}分 · ${esc(r.label)}`}</span>
               ${!r.failed && r.summary ? `<div class="rank-sub" style="max-width:210px;">${esc(r.summary)}</div>` : ''}
             </td>
             <td>
@@ -1986,7 +2029,7 @@
             <td>
               <div class="rank-actions">
                 ${!r.failed && targetGroup ? `<button class="btn-secondary btn-xs" data-select-node="${esc(r.nodeName)}">选用</button>` : ''}
-                ${r.egress?.ipv4 ? `<a href="https://ipok.io/?ip=${encodeURIComponent(r.egress.ipv4)}" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;font-weight:600;font-size:12px;">ipok ↗</a>` : ''}
+                ${r.egress?.ipv4 ? `<a href="https://www.abuseipdb.com/check/${encodeURIComponent(r.egress.ipv4)}" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;font-weight:600;font-size:12px;">Abuse ↗</a>` : ''}
               </div>
             </td>
           </tr>
@@ -2077,7 +2120,8 @@
         $('rankProgressBar').style.width = '100%';
         $('rankProgressPct').textContent = '100%';
         const top = state.rankRows[0];
-        const bestHint = top && !top.failed ? ` · 最优 #1: ${top.nodeName} (${top.score}分)` : '';
+        const topPurity = top && !top.failed ? (typeof top.purityScore === 'number' ? top.purityScore : 100 - (top.score || 0)) : null;
+        const bestHint = top && !top.failed ? ` · 最优 #1: ${top.nodeName} (纯净 ${topPurity}分)` : '';
         $('rankProgressText').textContent = `完成！共测 ${d.testedCount} 个节点（${d.uniqueIpCount} 个去重 IP，耗时 ${(d.elapsedMs / 1000).toFixed(1)}s）${bestHint}`;
         if (d.cache && state.status) {
           state.status.cache = d.cache;

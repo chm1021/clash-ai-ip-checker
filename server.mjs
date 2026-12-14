@@ -82,7 +82,7 @@ const server = http.createServer(async (req, res) => {
       const result = await scanKeyGroups({
         groups: Array.isArray(body.groups) ? body.groups : null,
         forceRefresh: Boolean(body.forceRefresh),
-        useIpok: body.useIpok !== false,
+        includeDnsbl: body.includeDnsbl !== false && body.useIpok !== false,
       });
       sendJson(res, 200, result);
       return;
@@ -96,7 +96,7 @@ const server = http.createServer(async (req, res) => {
       }
       const result = await testSingleNode(String(body.nodeName), {
         forceRefresh: Boolean(body.forceRefresh),
-        useIpok: body.useIpok !== false,
+        includeDnsbl: body.includeDnsbl !== false && body.useIpok !== false,
       });
       sendJson(res, 200, result);
       return;
